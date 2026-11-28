@@ -131,15 +131,48 @@
       </p>
     </div>
 
+    <!-- Apple-Style Sign In / Sign Up Segmented Toggle -->
+    <div class="grid grid-cols-2 p-1 rounded-xl bg-white/[0.05] border border-white/10 mb-5">
+      <button
+        id="tab-signin-btn"
+        type="button"
+        class="py-2 rounded-lg text-xs font-semibold text-white bg-white/15 shadow-sm transition"
+      >
+        Sign In
+      </button>
+      <button
+        id="tab-signup-btn"
+        type="button"
+        class="py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition"
+      >
+        Sign Up
+      </button>
+    </div>
+
     <form id="login-form" class="space-y-4">
+      <div id="signup-name-group" class="hidden">
+        <label for="signup-name" class="block text-xs font-medium text-zinc-300 mb-1.5 ml-1">Full Name</label>
+        <input
+          id="signup-name"
+          type="text"
+          maxlength="40"
+          autocomplete="name"
+          placeholder="e.g. Arjun Nair"
+          class="w-full px-4 py-3 rounded-xl bg-white/[0.05] border border-white/10 focus:border-purple-500 focus:bg-white/[0.08] focus:outline-none text-sm text-white placeholder-zinc-500 transition"
+        />
+      </div>
+
       <div>
-        <label for="login-email" class="block text-xs font-medium text-zinc-300 mb-1.5 ml-1">Work Email</label>
+        <div class="flex items-center justify-between mb-1.5 px-1">
+          <label for="login-email" class="block text-xs font-medium text-zinc-300">Work Email</label>
+          <span id="email-format-hint" class="hidden text-[10px] font-semibold text-purple-300">Format: name@pact.parallel</span>
+        </div>
         <input
           id="login-email"
           type="email"
           required
           autocomplete="email"
-          placeholder="ceo@parallel.app"
+          placeholder="name@pact.parallel"
           class="w-full px-4 py-3 rounded-xl bg-white/[0.05] border border-white/10 focus:border-purple-500 focus:bg-white/[0.08] focus:outline-none text-sm text-white placeholder-zinc-500 transition"
         />
       </div>
@@ -713,6 +746,8 @@
     import {
       getAuth,
       signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      updateProfile,
       onAuthStateChanged,
       signOut
     } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -741,7 +776,11 @@
     };
 
     // Only accounts listed here can access CEO Surveillance Mode
-    const CEO_EMAILS = ['ceo@parallel.app'];
+    const CEO_EMAILS = ['ceo@parallel.app', 'ceo@pact.parallel'];
+
+    // Strict domain requirement for self-service Sign Up
+    const ALLOWED_SIGNUP_DOMAIN = '@pact.parallel';
+    const PACT_EMAIL_REGEX = /^[a-z0-9._%+-]+@pact\.parallel$/i;
 
     const IS_LIVE_FIREBASE = Boolean(
       MY_FIREBASE_CONFIG.apiKey &&
@@ -774,6 +813,8 @@
     // 3. APPLICATION STATE
     // =========================================================================
     const state = {
+      authMode: 'signin',      // 'signin' | 'signup'
+      pendingSignupName: '',   // Prevents race condition before updateProfile finishes
       user: null,              // { uid, email, name, role, initials, color }
       users: [],               // Org directory
       threads: [],             // All rooms & DMs
@@ -812,6 +853,11 @@
     // =========================================================================
     const dom = {
       authScreen: document.getElementById('auth-screen'),
+      tabSigninBtn: document.getElementById('tab-signin-btn'),
+      tabSignupBtn: document.getElementById('tab-signup-btn'),
+      signupNameGroup: document.getElementById('signup-name-group'),
+      signupName: document.getElementById('signup-name'),
+      emailFormatHint: document.getElementById('email-format-hint'),
       loginForm: document.getElementById('login-form'),
       loginEmail: document.getElementById('login-email'),
       loginPassword: document.getElementById('login-password'),
@@ -1091,7 +1137,11 @@
       cleanupSubscriptions();
       const email = normalizeEmail(fbUser.email);
       const role = CEO_EMAILS.map(normalizeEmail).includes(email) ? 'CEO' : 'Member';
-      const defaultName = fbUser.displayName || email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      const defaultName =
+        (state.pendingSignupName && state.pendingSignupName.trim()) ||
+        fbUser.displayName ||
+        email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      state.pendingSignupName = '';
 
       state.user = {
         uid: fbUser.uid,
@@ -2073,6 +2123,28 @@
     // =========================================================================
     // 14. EVENT LISTENERS
     // =========================================================================
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      const isSignUp = mode === 'signup';
+
+      dom.tabSigninBtn.className = isSignUp
+        ? 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition'
+        : 'py-2 rounded-lg text-xs font-semibold text-white bg-white/15 shadow-sm transition';
+      dom.tabSignupBtn.className = isSignUp
+        ? 'py-2 rounded-lg text-xs font-semibold text-white bg-white/15 shadow-sm transition'
+        : 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition';
+
+      dom.signupNameGroup.classList.toggle('hidden', !isSignUp);
+      dom.signupName.required = isSignUp;
+      dom.emailFormatHint.classList.toggle('hidden', !isSignUp);
+      dom.loginPassword.autocomplete = isSignUp ? 'new-password' : 'current-password';
+      dom.loginSubmitBtn.textContent = isSignUp ? 'Create PACT Account' : 'Sign In to Workspace';
+      dom.loginError.classList.add('hidden');
+    }
+
+    dom.tabSigninBtn.addEventListener('click', () => setAuthMode('signin'));
+    dom.tabSignupBtn.addEventListener('click', () => setAuthMode('signup'));
+
     dom.togglePasswordBtn.addEventListener('click', () => {
       const hidden = dom.loginPassword.type === 'password';
       dom.loginPassword.type = hidden ? 'text' : 'password';
@@ -2088,13 +2160,58 @@
         dom.loginError.classList.remove('hidden');
         return;
       }
+
+      const email = dom.loginEmail.value.trim().toLowerCase();
+      const password = dom.loginPassword.value;
+      const isSignUp = state.authMode === 'signup';
+
+      if (isSignUp) {
+        const fullName = dom.signupName.value.trim();
+        if (!fullName) {
+          dom.loginError.textContent = 'Please enter your full name.';
+          dom.loginError.classList.remove('hidden');
+          return;
+        }
+        if (!PACT_EMAIL_REGEX.test(email)) {
+          dom.loginError.textContent = `Email must follow the format: username${ALLOWED_SIGNUP_DOMAIN}`;
+          dom.loginError.classList.remove('hidden');
+          return;
+        }
+        if (password.length < 6) {
+          dom.loginError.textContent = 'Password must be at least 6 characters long.';
+          dom.loginError.classList.remove('hidden');
+          return;
+        }
+      }
+
       dom.loginSubmitBtn.disabled = true;
       dom.loginSubmitBtn.classList.add('opacity-70');
       try {
-        await signInWithEmailAndPassword(auth, dom.loginEmail.value.trim(), dom.loginPassword.value);
+        if (isSignUp) {
+          const fullName = dom.signupName.value.trim();
+          state.pendingSignupName = fullName;
+          const cred = await createUserWithEmailAndPassword(auth, email, password);
+          await updateProfile(cred.user, { displayName: fullName });
+          showToast(`Welcome to PACT, ${fullName}`);
+        } else {
+          await signInWithEmailAndPassword(auth, email, password);
+        }
       } catch (err) {
         console.error(err);
-        dom.loginError.textContent = 'Invalid credentials or unauthorized domain. Check Firebase settings.';
+        state.pendingSignupName = '';
+        let friendly = isSignUp
+          ? 'Could not create account. Check your details and try again.'
+          : 'Invalid credentials or unauthorized domain. Check Firebase settings.';
+        if (err.code === 'auth/email-already-in-use') {
+          friendly = 'That @pact.parallel email is already registered. Switch to Sign In instead.';
+        } else if (err.code === 'auth/weak-password') {
+          friendly = 'Password is too weak. Use at least 6 characters.';
+        } else if (err.code === 'auth/invalid-email') {
+          friendly = `Invalid email format. Use username${ALLOWED_SIGNUP_DOMAIN}.`;
+        } else if (err.code === 'auth/unauthorized-domain') {
+          friendly = 'This domain is not authorized in Firebase Authentication settings.';
+        }
+        dom.loginError.textContent = friendly;
         dom.loginError.classList.remove('hidden');
       } finally {
         dom.loginSubmitBtn.disabled = false;
