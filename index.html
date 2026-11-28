@@ -311,6 +311,28 @@
           </div>
         </div>
 
+        <!-- PARALLEL AI ASSISTANT (AMETHYST / AMY) -->
+        <div id="standard-ai-section" class="space-y-1">
+          <div class="px-2 flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-[0.14em] text-purple-400/90">Parallel AI</span>
+            <span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-400/30 text-purple-300">Live</span>
+          </div>
+          <button
+            id="amethyst-thread-btn"
+            type="button"
+            class="w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left border border-purple-500/25 bg-purple-500/[0.08] hover:bg-purple-500/[0.15] text-zinc-100 transition"
+          >
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-7 h-7 rounded-full pact-gradient flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-sm">✦</span>
+              <div class="min-w-0">
+                <p class="text-[13px] font-semibold text-white truncate">Amethyst <span class="text-purple-300 font-normal">(Amy)</span></p>
+                <p class="text-[10px] text-zinc-400 truncate">Personal AI Assistant</p>
+              </div>
+            </div>
+            <span class="w-2 h-2 rounded-full bg-purple-400 shrink-0"></span>
+          </button>
+        </div>
+
         <!-- STANDARD ROOMS SECTION -->
         <div id="standard-rooms-section" class="space-y-1">
           <div class="px-2 flex items-center justify-between">
@@ -739,7 +761,7 @@
   <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[80] flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- ===================================================================== -->
-  <!-- PACT CORE ENGINE (Firebase Live Production)                           -->
+  <!-- PACT CORE ENGINE (Firebase Live Production + Amethyst AI)             -->
   <!-- ===================================================================== -->
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -764,7 +786,7 @@
     } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
     // =========================================================================
-    // 1. FIREBASE CONFIGURATION & CEO ACCESS LIST
+    // 1. FIREBASE CONFIGURATION, CEO ACCESS & AMETHYST AI CONFIG
     // =========================================================================
     const MY_FIREBASE_CONFIG = {
       apiKey: "AIzaSyA0z-IOZL0EDIN26y31M1rN6n7_Y7cgMRk",
@@ -782,54 +804,58 @@
     const ALLOWED_SIGNUP_DOMAIN = '@pact.parallel';
     const PACT_EMAIL_REGEX = /^[a-z0-9._%+-]+@pact\.parallel$/i;
 
-    const IS_LIVE_FIREBASE = Boolean(
-      MY_FIREBASE_CONFIG.apiKey &&
-      MY_FIREBASE_CONFIG.apiKey !== 'YOUR_API_KEY' &&
-      MY_FIREBASE_CONFIG.projectId &&
-      MY_FIREBASE_CONFIG.projectId !== 'YOUR_PROJECT_ID'
-    );
+    // Amethyst (Amy) AI Assistant Configuration
+    const AMETHYST_UID = 'amethyst-ai';
+    const GEMINI_API_KEY = ''; // Automatically injected at runtime in Canvas; add your own key for external hosting if needed
+    const AMETHYST_SYSTEM_PROMPT =
+      'You are Amy (codename Amethyst), the official executive AI assistant inside PACT (Parallel Admin Conversation Transfer). ' +
+      'You are concise, sharp, warm, and professional—matching an Apple-grade workspace assistant. ' +
+      'Help Parallel team members draft messages, summarize discussions, brainstorm ideas, analyze attached images, and solve operational tasks clearly.';
 
-    let app = null;
-    let auth = null;
-    let db = null;
-    if (IS_LIVE_FIREBASE) {
-      app = initializeApp(MY_FIREBASE_CONFIG);
-      auth = getAuth(app);
-      db = getFirestore(app);
-    }
+    const app = initializeApp(MY_FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
 
     // =========================================================================
-    // 2. CONSTANTS
+    // 2. CONSTANTS & REACTION SETS
     // =========================================================================
-    const QUICK_REACTIONS = ['👍', '🔥', '✅', '👀', '💜', '🚀'];
+    const QUICK_REACTIONS = ['👍', '❤️', '🔥', '👏', '👀', '✅'];
     const EXTRA_EMOJIS = [
-      '👍', '👎', '🔥', '✅', '⚡', '🚀', '💜', '❤️',
-      '👀', '🎯', '💡', '📌', '👏', '🙌', '🤝', '🫡',
-      '😂', '😅', '🤔', '😮', '😮‍💨', '🤯', '😎', '🥳',
-      '🔒', '🛡️', '📊', '📈', '🗂️', '🎙️', '📸', '✨'
+      '👍', '👎', '❤️', '🔥', '👏', '🙌', '🤝', '✅',
+      '👀', '🎯', '🚀', '💡', '⚡', '✨', '📌', '🛡️',
+      '😄', '😊', '🤔', '😮', '😅', '🎉', '🙏', '💯',
+      '📈', '📊', '📝', '📅', '🔒', '🟣', '🔴', '⭐'
+    ];
+
+    const AVATAR_COLORS = [
+      'from-purple-600 to-indigo-600',
+      'from-rose-600 to-pink-600',
+      'from-fuchsia-600 to-purple-600',
+      'from-violet-600 to-rose-600',
+      'from-indigo-600 to-purple-600'
     ];
 
     // =========================================================================
     // 3. APPLICATION STATE
     // =========================================================================
     const state = {
-      authMode: 'signin',      // 'signin' | 'signup'
-      pendingSignupName: '',   // Prevents race condition before updateProfile finishes
-      user: null,              // { uid, email, name, role, initials, color }
-      users: [],               // Org directory
-      threads: [],             // All rooms & DMs
-      messages: [],            // All messages
+      authMode: 'signin', // 'signin' | 'signup'
+      user: null,         // { uid, email, name, isCeo, initials }
+      users: [],          // All registered users from pact_users
+      threads: [],        // All rooms, DMs, and AI threads from pact_threads
+      messages: [],       // All messages from pact_messages
       activeThreadId: null,
       surveillanceMode: false, // STRICTLY CEO-only silent read-only mode
       searchQuery: '',
+      isAiThinking: false,
 
-      // Staging
+      // Composer Staging
       replyingTo: null,
       stagedImage: null,
       pendingDeleteId: null,
       pendingReactMsgId: null,
 
-      // Audio Playback
+      // Voice Playback
       activeAudio: null,
       activeAudioId: null,
       audioSpeed: 1,
@@ -844,8 +870,10 @@
       audioContext: null,
       isRecordingCancelled: false,
 
-      // Firestore Unsubscribes
-      unsubs: []
+      // Firestore Unsubscribe Handles
+      unsubUsers: null,
+      unsubThreads: null,
+      unsubMessages: null
     };
 
     // =========================================================================
@@ -855,10 +883,10 @@
       authScreen: document.getElementById('auth-screen'),
       tabSigninBtn: document.getElementById('tab-signin-btn'),
       tabSignupBtn: document.getElementById('tab-signup-btn'),
+      loginForm: document.getElementById('login-form'),
       signupNameGroup: document.getElementById('signup-name-group'),
       signupName: document.getElementById('signup-name'),
       emailFormatHint: document.getElementById('email-format-hint'),
-      loginForm: document.getElementById('login-form'),
       loginEmail: document.getElementById('login-email'),
       loginPassword: document.getElementById('login-password'),
       togglePasswordBtn: document.getElementById('toggle-password-btn'),
@@ -868,22 +896,29 @@
       loginSubmitBtn: document.getElementById('login-submit-btn'),
 
       appShell: document.getElementById('app-shell'),
-      sidebar: document.getElementById('sidebar'),
       mobileSidebarBackdrop: document.getElementById('mobile-sidebar-backdrop'),
+      dropOverlay: document.getElementById('drop-overlay'),
+      sidebar: document.getElementById('sidebar'),
       openMobileSidebar: document.getElementById('open-mobile-sidebar'),
       closeMobileSidebar: document.getElementById('close-mobile-sidebar'),
-      dropOverlay: document.getElementById('drop-overlay'),
 
       ceoSurveillanceCard: document.getElementById('ceo-surveillance-card'),
+      surveillanceSublabel: document.getElementById('surveillance-sublabel'),
       surveillanceToggleBtn: document.getElementById('surveillance-toggle-btn'),
       surveillanceToggleKnob: document.getElementById('surveillance-toggle-knob'),
-      surveillanceSublabel: document.getElementById('surveillance-sublabel'),
+      surveillanceBanner: document.getElementById('surveillance-banner'),
+      exitSurveillanceBtn: document.getElementById('exit-surveillance-btn'),
+      surveillanceComposerLock: document.getElementById('surveillance-composer-lock'),
+      unlockExitSurveillanceBtn: document.getElementById('unlock-exit-surveillance-btn'),
+      standardComposerWrapper: document.getElementById('standard-composer-wrapper'),
+
       surveillanceDirectorySection: document.getElementById('surveillance-directory-section'),
       surveillanceCount: document.getElementById('surveillance-count'),
       surveillanceThreadsList: document.getElementById('surveillance-threads-list'),
+      standardAiSection: document.getElementById('standard-ai-section'),
+      amethystThreadBtn: document.getElementById('amethyst-thread-btn'),
       standardRoomsSection: document.getElementById('standard-rooms-section'),
       standardDmsSection: document.getElementById('standard-dms-section'),
-
       roomsList: document.getElementById('rooms-list'),
       dmsList: document.getElementById('dms-list'),
       openNewRoomBtn: document.getElementById('open-new-room-btn'),
@@ -894,12 +929,6 @@
       currentUserRoleBadge: document.getElementById('current-user-role-badge'),
       currentUserEmail: document.getElementById('current-user-email'),
       signOutBtn: document.getElementById('sign-out-btn'),
-
-      surveillanceBanner: document.getElementById('surveillance-banner'),
-      exitSurveillanceBtn: document.getElementById('exit-surveillance-btn'),
-      unlockExitSurveillanceBtn: document.getElementById('unlock-exit-surveillance-btn'),
-      surveillanceComposerLock: document.getElementById('surveillance-composer-lock'),
-      standardComposerWrapper: document.getElementById('standard-composer-wrapper'),
 
       threadHeaderIcon: document.getElementById('thread-header-icon'),
       threadHeaderTitle: document.getElementById('thread-header-title'),
@@ -968,7 +997,7 @@
     };
 
     // =========================================================================
-    // 5. HELPERS & ROLE LOGIC
+    // 5. UTILITY & IDENTITY HELPERS
     // =========================================================================
     function escapeHtml(str) {
       return String(str ?? '')
@@ -983,50 +1012,23 @@
       return (email || '').trim().toLowerCase();
     }
 
-    function isCEO(user = state.user) {
-      if (!user) return false;
-      return CEO_EMAILS.map(normalizeEmail).includes(normalizeEmail(user.email)) || user.role === 'CEO';
+    function isCeoEmail(email) {
+      return CEO_EMAILS.includes(normalizeEmail(email));
     }
 
-    function getInitials(nameOrEmail) {
-      const clean = (nameOrEmail || 'U').trim();
-      const parts = clean.split(/[\s@._-]+/).filter(Boolean);
+    function getInitials(name, email = '') {
+      const source = (name || email.split('@')[0] || 'U').trim();
+      const parts = source.split(/\s+/).filter(Boolean);
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-      return clean.slice(0, 2).toUpperCase();
+      return source.slice(0, 2).toUpperCase();
     }
 
-    function getUserByUid(uid) {
-      return state.users.find(u => u.uid === uid) || null;
-    }
-
-    function getThreadDisplay(thread) {
-      if (!thread) return { title: 'Select a conversation', subtitle: 'Encrypted workspace', icon: '#' };
-      if (thread.type === 'room') {
-        const count = Array.isArray(thread.participants) ? thread.participants.length : state.users.length;
-        return {
-          title: `# ${thread.name}`,
-          subtitle: thread.description || `${count} members`,
-          icon: '#'
-        };
+    function pickAvatarColor(uid) {
+      let hash = 0;
+      for (let i = 0; i < (uid || '').length; i++) {
+        hash = (hash * 31 + uid.charCodeAt(i)) % AVATAR_COLORS.length;
       }
-      // Direct Message
-      const pUids = Array.isArray(thread.participants) ? thread.participants : [];
-      const me = state.user?.uid;
-      if (state.surveillanceMode && !pUids.includes(me)) {
-        const names = pUids.map(id => getUserByUid(id)?.name || 'User');
-        return {
-          title: names.join(' ↔ '),
-          subtitle: 'Private 1-on-1 Direct Chat',
-          icon: '⇄'
-        };
-      }
-      const otherUid = pUids.find(id => id !== me) || pUids[0];
-      const other = getUserByUid(otherUid);
-      return {
-        title: other ? other.name : 'Direct Chat',
-        subtitle: other ? `${other.role || 'Member'} • ${other.email}` : 'Private 1-on-1 Direct Chat',
-        icon: other ? other.initials : 'DM'
-      };
+      return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
     }
 
     function formatTime(ts) {
@@ -1053,9 +1055,9 @@
     function showToast(message, type = 'info') {
       const toast = document.createElement('div');
       const style = type === 'error'
-        ? 'bg-rose-950/95 border-rose-500/40 text-rose-100'
-        : 'bg-[#1C1C22]/95 border-white/15 text-zinc-100';
-      toast.className = `px-4 py-2 rounded-full border shadow-xl text-xs font-medium backdrop-blur-md ${style} animate-fade-slide-up`;
+        ? 'bg-rose-950/95 text-rose-100 border-rose-500/50'
+        : 'bg-[#1D1D24]/95 text-white border-white/15';
+      toast.className = `px-4 py-2 rounded-full border shadow-2xl text-xs font-semibold backdrop-blur-md ${style} animate-fade-slide-up`;
       toast.textContent = message;
       dom.toastContainer.appendChild(toast);
       setTimeout(() => {
@@ -1065,258 +1067,308 @@
       }, 2800);
     }
 
-    function openMobileDrawer() {
-      dom.sidebar.classList.remove('-translate-x-full');
-      dom.mobileSidebarBackdrop.classList.remove('hidden');
+    function getUserByUid(uid) {
+      if (uid === AMETHYST_UID) {
+        return {
+          uid: AMETHYST_UID,
+          name: 'Amethyst (Amy)',
+          email: 'amethyst@pact.parallel',
+          role: 'AI Assistant',
+          initials: '✦',
+          color: 'from-purple-600 via-fuchsia-600 to-rose-600'
+        };
+      }
+      return state.users.find(u => u.uid === uid) || null;
     }
 
-    function closeMobileDrawer() {
-      dom.sidebar.classList.add('-translate-x-full');
-      dom.mobileSidebarBackdrop.classList.add('hidden');
+    function getAmethystThreadId(uid = state.user?.uid) {
+      return uid ? `amethyst-${uid}` : null;
     }
 
-    // =========================================================================
-    // 6. THREAD VISIBILITY & SILENT CEO SURVEILLANCE MODE
-    // =========================================================================
+    function isAmethystThread(threadId) {
+      return Boolean(threadId && threadId.startsWith('amethyst-'));
+    }
+
+    function getThreadDisplay(thread) {
+      if (!thread) {
+        if (isAmethystThread(state.activeThreadId)) {
+          return {
+            title: 'Amethyst (Amy)',
+            subtitle: 'Parallel AI Assistant • Text & Vision Ready',
+            icon: '✦'
+          };
+        }
+        return { title: 'Select a conversation', subtitle: 'Encrypted workspace', icon: '#' };
+      }
+
+      if (thread.type === 'ai' || isAmethystThread(thread.id)) {
+        const ownerUid = thread.ownerUid || (thread.participants || []).find(id => id !== AMETHYST_UID);
+        const owner = getUserByUid(ownerUid);
+        if (state.surveillanceMode && ownerUid && ownerUid !== state.user?.uid) {
+          return {
+            title: `Amethyst ↔ ${owner ? owner.name : 'Member'}`,
+            subtitle: 'Private AI Assistant Session',
+            icon: '✦'
+          };
+        }
+        return {
+          title: 'Amethyst (Amy)',
+          subtitle: 'Parallel AI Assistant • Text & Vision Ready',
+          icon: '✦'
+        };
+      }
+
+      if (thread.type === 'room') {
+        return {
+          title: `# ${thread.name || 'room'}`,
+          subtitle: thread.description || 'Organization room',
+          icon: '#'
+        };
+      }
+
+      // Direct Message
+      const myUid = state.user?.uid;
+      const participants = Array.isArray(thread.participants) ? thread.participants : [];
+      if (state.surveillanceMode && !participants.includes(myUid)) {
+        const names = participants.map(uid => getUserByUid(uid)?.name || 'Member');
+        return {
+          title: names.join(' ↔ ') || 'Direct Chat',
+          subtitle: 'Private 1-on-1 conversation',
+          icon: 'DM'
+        };
+      }
+
+      const otherUid = participants.find(uid => uid !== myUid) || participants[0];
+      const other = getUserByUid(otherUid);
+      return {
+        title: other ? other.name : 'Direct Message',
+        subtitle: other ? other.email : 'Private conversation',
+        icon: other ? getInitials(other.name, other.email) : 'DM'
+      };
+    }
+
     function getVisibleNormalThreads() {
-      if (!state.user) return [];
-      const myUid = state.user.uid;
-      return state.threads.filter(t =>
-        t.type === 'room' || (t.type === 'dm' && Array.isArray(t.participants) && t.participants.includes(myUid))
-      );
+      const myUid = state.user?.uid;
+      const rooms = state.threads
+        .filter(t => t.type === 'room')
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      const dms = state.threads
+        .filter(t => t.type === 'dm' && Array.isArray(t.participants) && t.participants.includes(myUid))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      return { rooms, dms };
     }
 
-    function setSurveillanceMode(enabled) {
-      if (enabled && !isCEO()) return;
-      state.surveillanceMode = Boolean(enabled);
+    // =========================================================================
+    // 6. AUTH MODE UI (SIGN IN / SIGN UP)
+    // =========================================================================
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      const isSignUp = mode === 'signup';
+      dom.loginError.classList.add('hidden');
 
-      // Update Apple-style toggle switch
+      dom.tabSigninBtn.className = !isSignUp
+        ? 'py-2 rounded-lg text-xs font-semibold text-white bg-white/15 shadow-sm transition'
+        : 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition';
+
+      dom.tabSignupBtn.className = isSignUp
+        ? 'py-2 rounded-lg text-xs font-semibold text-white bg-white/15 shadow-sm transition'
+        : 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition';
+
+      dom.signupNameGroup.classList.toggle('hidden', !isSignUp);
+      dom.emailFormatHint.classList.toggle('hidden', !isSignUp);
+      dom.signupName.required = isSignUp;
+      dom.loginPassword.autocomplete = isSignUp ? 'new-password' : 'current-password';
+      dom.loginSubmitBtn.textContent = isSignUp ? 'Create PACT Account' : 'Sign In to Workspace';
+    }
+
+    // =========================================================================
+    // 7. CEO SURVEILLANCE MODE (ZERO-FOOTPRINT)
+    // =========================================================================
+    function setSurveillanceMode(enabled) {
+      if (!state.user?.isCeo) {
+        state.surveillanceMode = false;
+        return;
+      }
+
+      state.surveillanceMode = Boolean(enabled);
+      clearReplyState();
+      clearStagedImage();
+
+      // Update Toggle Switch UI
       dom.surveillanceToggleBtn.setAttribute('aria-checked', String(state.surveillanceMode));
       dom.surveillanceToggleBtn.classList.toggle('bg-rose-600', state.surveillanceMode);
       dom.surveillanceToggleBtn.classList.toggle('bg-zinc-700', !state.surveillanceMode);
       dom.surveillanceToggleKnob.classList.toggle('translate-x-5', state.surveillanceMode);
       dom.surveillanceToggleKnob.classList.toggle('translate-x-0.5', !state.surveillanceMode);
+      dom.surveillanceSublabel.textContent = state.surveillanceMode
+        ? 'ACTIVE • Monitoring all chats'
+        : 'Silent • Zero footprint';
 
       // Visual crimson audit cues (strictly local to CEO's own screen)
       dom.appShell.classList.toggle('surveillance-ring', state.surveillanceMode);
       dom.surveillanceBanner.classList.toggle('hidden', !state.surveillanceMode);
       dom.surveillanceDirectorySection.classList.toggle('hidden', !state.surveillanceMode);
+      dom.standardAiSection.classList.toggle('hidden', state.surveillanceMode);
       dom.standardRoomsSection.classList.toggle('hidden', state.surveillanceMode);
       dom.standardDmsSection.classList.toggle('hidden', state.surveillanceMode);
       dom.surveillanceComposerLock.classList.toggle('hidden', !state.surveillanceMode);
       dom.standardComposerWrapper.classList.toggle('hidden', state.surveillanceMode);
-      dom.surveillanceSublabel.textContent = state.surveillanceMode
-        ? 'Active • Viewing all chats silently'
-        : 'Silent • Zero footprint';
 
-      if (state.surveillanceMode) {
-        clearReplyState();
-        clearStagedImage();
-        cancelVoiceRecording();
-      } else {
-        // Ensure active thread is one the CEO normally belongs to
-        const visible = getVisibleNormalThreads();
-        if (!visible.some(t => t.id === state.activeThreadId)) {
-          state.activeThreadId = visible[0]?.id || null;
+      // If leaving surveillance while viewing an intercepted thread, return to a normal thread
+      if (!state.surveillanceMode) {
+        const active = state.threads.find(t => t.id === state.activeThreadId);
+        const myUid = state.user.uid;
+        const isAllowedNormal =
+          isAmethystThread(state.activeThreadId) && state.activeThreadId === getAmethystThreadId() ||
+          (active && (active.type === 'room' || (active.type === 'dm' && (active.participants || []).includes(myUid))));
+        if (!isAllowedNormal) {
+          const { rooms, dms } = getVisibleNormalThreads();
+          state.activeThreadId = rooms[0]?.id || dms[0]?.id || getAmethystThreadId();
         }
       }
 
-      renderAll(true);
-      if (!state.surveillanceMode) markActiveThreadMessagesSeen();
+      renderSidebar();
+      renderThreadHeader();
+      renderMessages(true);
     }
 
     // =========================================================================
-    // 7. FIRESTORE LIVE SYNC
+    // 8. FIRESTORE REAL-TIME SUBSCRIPTIONS & READ RECEIPTS
     // =========================================================================
     function cleanupSubscriptions() {
-      state.unsubs.forEach(fn => { try { fn(); } catch (_) {} });
-      state.unsubs = [];
+      if (state.unsubUsers) { state.unsubUsers(); state.unsubUsers = null; }
+      if (state.unsubThreads) { state.unsubThreads(); state.unsubThreads = null; }
+      if (state.unsubMessages) { state.unsubMessages(); state.unsubMessages = null; }
     }
 
-    async function subscribeLiveFirestore(fbUser) {
-      cleanupSubscriptions();
+    async function ensureUserProfileAndGeneralRoom(fbUser, customName = '') {
       const email = normalizeEmail(fbUser.email);
-      const role = CEO_EMAILS.map(normalizeEmail).includes(email) ? 'CEO' : 'Member';
-      const defaultName =
-        (state.pendingSignupName && state.pendingSignupName.trim()) ||
-        fbUser.displayName ||
-        email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-      state.pendingSignupName = '';
+      const displayName = (customName || fbUser.displayName || email.split('@')[0] || 'Member').trim();
+      const ceo = isCeoEmail(email);
 
-      state.user = {
+      await setDoc(doc(db, 'pact_users', fbUser.uid), {
         uid: fbUser.uid,
         email,
-        name: defaultName,
-        role,
-        initials: getInitials(defaultName),
-        color: role === 'CEO' ? 'from-purple-600 to-rose-600' : 'from-violet-600 to-indigo-600'
-      };
+        name: displayName,
+        role: ceo ? 'CEO' : 'Member',
+        initials: getInitials(displayName, email),
+        color: pickAvatarColor(fbUser.uid),
+        updatedAt: Date.now()
+      }, { merge: true });
 
-      // Upsert user directory profile
-      try {
-        await setDoc(doc(db, 'pact_users', fbUser.uid), {
-          uid: fbUser.uid,
-          email,
-          name: state.user.name,
-          role,
-          initials: state.user.initials,
-          color: state.user.color,
-          lastActive: Date.now()
-        }, { merge: true });
-      } catch (err) {
-        console.error('User profile upsert error:', err);
-      }
+      // Ensure default #general room exists
+      await setDoc(doc(db, 'pact_threads', 'room-general'), {
+        type: 'room',
+        name: 'general',
+        description: 'Official Parallel workspace room',
+        createdAt: 1
+      }, { merge: true });
+    }
 
-      // 1) Users Directory
-      state.unsubs.push(onSnapshot(collection(db, 'pact_users'), (snap) => {
+    function subscribeToFirestore() {
+      cleanupSubscriptions();
+
+      // 1) Organization Users Directory
+      state.unsubUsers = onSnapshot(collection(db, 'pact_users'), (snap) => {
         state.users = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
-        renderAll(false);
-      }, (err) => console.error('Users listener error:', err)));
+        renderSidebar();
+        renderThreadHeader();
+      }, (err) => console.error('Users listener error:', err));
 
-      // 2) Threads (Rooms + Direct Messages)
-      state.unsubs.push(onSnapshot(collection(db, 'pact_threads'), async (snap) => {
-        state.threads = snap.docs
-          .map(d => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-
-        // Auto-create default #general room if workspace is brand new
-        if (state.threads.length === 0) {
-          try {
-            await setDoc(doc(db, 'pact_threads', 'room-general'), {
-              type: 'room',
-              name: 'general',
-              description: 'Company-wide PACT channel',
-              participants: [fbUser.uid],
-              createdAt: Date.now()
-            }, { merge: true });
-          } catch (_) {}
-        }
+      // 2) All Workspace Threads (Rooms, DMs, AI Sessions)
+      state.unsubThreads = onSnapshot(collection(db, 'pact_threads'), (snap) => {
+        state.threads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
         if (!state.activeThreadId) {
-          const first = getVisibleNormalThreads()[0];
-          if (first) state.activeThreadId = first.id;
+          const { rooms, dms } = getVisibleNormalThreads();
+          state.activeThreadId = rooms[0]?.id || dms[0]?.id || getAmethystThreadId();
         }
-        renderAll(false);
-      }, (err) => console.error('Threads listener error:', err)));
 
-      // 3) Messages (Fetched & sorted in memory to avoid composite index errors)
-      state.unsubs.push(onSnapshot(collection(db, 'pact_messages'), (snap) => {
+        renderSidebar();
+        renderThreadHeader();
+      }, (err) => console.error('Threads listener error:', err));
+
+      // 3) All Workspace Messages
+      state.unsubMessages = onSnapshot(collection(db, 'pact_messages'), (snap) => {
         const wasNearBottom = isChatNearBottom();
         state.messages = snap.docs
           .map(d => ({ id: d.id, ...d.data() }))
           .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
-        renderAll(wasNearBottom);
-        markActiveThreadMessagesSeen();
+        renderSidebar();
+        renderMessages(wasNearBottom);
+        markThreadMessagesSeen();
       }, (err) => {
         console.error('Messages listener error:', err);
         showToast('Could not sync messages. Verify Firestore rules.', 'error');
-      }));
-
-      syncUserChrome();
+      });
     }
 
-    function syncUserChrome() {
-      if (!state.user) return;
-      dom.currentUserAvatar.textContent = state.user.initials;
-      dom.currentUserName.textContent = state.user.name;
-      dom.currentUserEmail.textContent = state.user.email;
-
-      if (isCEO()) {
-        dom.currentUserRoleBadge.classList.remove('hidden');
-        dom.ceoSurveillanceCard.classList.remove('hidden');
-      } else {
-        dom.currentUserRoleBadge.classList.add('hidden');
-        dom.ceoSurveillanceCard.classList.add('hidden');
-        if (state.surveillanceMode) setSurveillanceMode(false);
-      }
-    }
-
-    // =========================================================================
-    // 8. SILENT-SAFE READ RECEIPTS
-    // =========================================================================
-    async function markActiveThreadMessagesSeen() {
-      // CRITICAL: NEVER mark messages seen while in Surveillance Mode!
+    async function markThreadMessagesSeen() {
+      // ZERO FOOTPRINT: Never mark messages seen while in Surveillance Mode
       if (!state.user || !state.activeThreadId || state.surveillanceMode) return;
       if (document.visibilityState !== 'visible') return;
 
       const myUid = state.user.uid;
-      const threadMsgs = state.messages.filter(m =>
+      const unread = state.messages.filter(m =>
         m.threadId === state.activeThreadId &&
         m.senderUid !== myUid &&
-        !(Array.isArray(m.seenBy) && m.seenBy.includes(myUid))
+        (!Array.isArray(m.seenBy) || !m.seenBy.includes(myUid))
       );
-      if (threadMsgs.length === 0) return;
+      if (unread.length === 0) return;
 
       try {
         const batch = writeBatch(db);
-        threadMsgs.forEach(m => {
-          const nextSeen = Array.isArray(m.seenBy) ? [...new Set([...m.seenBy, myUid])] : [myUid];
+        unread.forEach(m => {
+          const nextSeen = Array.isArray(m.seenBy) ? [...m.seenBy, myUid] : [myUid];
           batch.update(doc(db, 'pact_messages', m.id), { seenBy: nextSeen });
         });
         await batch.commit();
       } catch (err) {
-        console.error('Seen update error:', err);
+        console.error('Read receipt update error:', err);
       }
+    }
+
+    function isChatNearBottom() {
+      const el = dom.chatScrollArea;
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    }
+
+    function scrollToBottom(smooth = true) {
+      dom.chatScrollArea.scrollTo({
+        top: dom.chatScrollArea.scrollHeight,
+        behavior: smooth ? 'smooth' : 'auto'
+      });
     }
 
     // =========================================================================
-    // 9. PERSISTENCE ACTIONS (Rooms, DMs, Messages, Reactions, Delete)
+    // 9. PERSISTENCE ACTIONS (Send, React, Delete, Rooms, DMs)
     // =========================================================================
-    async function createRoom(name, description) {
-      const slug = name.trim().toLowerCase().replace(/[^a-z0-9-_]+/g, '-').replace(/^-+|-+$/g, '') || 'room';
-      const roomPayload = {
-        type: 'room',
-        name: slug,
-        description: description.trim() || 'Team room',
-        participants: state.users.map(u => u.uid),
-        createdAt: Date.now()
-      };
-
-      try {
-        const ref = await addDoc(collection(db, 'pact_threads'), roomPayload);
-        selectThread(ref.id);
-        showToast(`Created #${slug}`);
-      } catch (err) {
-        console.error(err);
-        showToast('Could not create room.', 'error');
-      }
-    }
-
-    async function startOrOpenDm(targetUid) {
-      if (!state.user || !targetUid || targetUid === state.user.uid) return;
-      const pair = [state.user.uid, targetUid].sort();
-      const dmId = `dm-${pair[0]}-${pair[1]}`;
-
-      const existing = state.threads.find(t => t.id === dmId);
-      if (existing) {
-        selectThread(existing.id);
-        return;
-      }
-
-      const payload = {
-        type: 'dm',
-        name: '',
-        description: 'Direct encrypted channel',
-        participants: pair,
-        createdAt: Date.now()
-      };
-
-      try {
-        await setDoc(doc(db, 'pact_threads', dmId), payload, { merge: true });
-        selectThread(dmId);
-      } catch (err) {
-        console.error(err);
-        showToast('Could not start direct chat.', 'error');
-      }
-    }
-
     async function persistSendMessage({ text = '', mediaType = 'text', mediaUrl = '', duration = 0 }) {
       // Strictly block sending in Surveillance Mode
       if (!state.user || !state.activeThreadId || state.surveillanceMode) return;
 
+      const targetThreadId = state.activeThreadId;
+      const isAiChat = isAmethystThread(targetThreadId);
+
+      // Ensure the user's private Amethyst thread doc exists in Firestore
+      if (isAiChat && !state.threads.some(t => t.id === targetThreadId)) {
+        try {
+          await setDoc(doc(db, 'pact_threads', targetThreadId), {
+            type: 'ai',
+            name: 'Amethyst (Amy)',
+            description: 'Parallel AI Assistant',
+            ownerUid: state.user.uid,
+            participants: [state.user.uid, AMETHYST_UID],
+            createdAt: Date.now()
+          }, { merge: true });
+        } catch (err) {
+          console.error('Amethyst thread init error:', err);
+        }
+      }
+
       const payload = {
-        threadId: state.activeThreadId,
+        threadId: targetThreadId,
         senderUid: state.user.uid,
         senderEmail: state.user.email,
         senderName: state.user.name,
@@ -1336,6 +1388,10 @@
       try {
         await addDoc(collection(db, 'pact_messages'), payload);
         scrollToBottom(true);
+
+        if (isAiChat) {
+          await triggerAmethystReply(targetThreadId, payload);
+        }
       } catch (err) {
         console.error('Send error:', err);
         showToast('Failed to send message.', 'error');
@@ -1349,20 +1405,20 @@
 
       const myUid = state.user.uid;
       const nextReactions = { ...(msg.reactions || {}) };
-      const list = Array.isArray(nextReactions[emoji]) ? [...nextReactions[emoji]] : [];
-      const idx = list.indexOf(myUid);
+      const users = Array.isArray(nextReactions[emoji]) ? [...nextReactions[emoji]] : [];
+      const idx = users.indexOf(myUid);
 
-      if (idx >= 0) list.splice(idx, 1);
-      else list.push(myUid);
+      if (idx >= 0) users.splice(idx, 1);
+      else users.push(myUid);
 
-      if (list.length === 0) delete nextReactions[emoji];
-      else nextReactions[emoji] = list;
+      if (users.length === 0) delete nextReactions[emoji];
+      else nextReactions[emoji] = users;
 
       try {
         await updateDoc(doc(db, 'pact_messages', msgId), { reactions: nextReactions });
       } catch (err) {
-        console.error(err);
-        showToast('Could not save reaction.', 'error');
+        console.error('Reaction error:', err);
+        showToast('Could not update reaction.', 'error');
       }
     }
 
@@ -1372,18 +1428,173 @@
         await deleteDoc(doc(db, 'pact_messages', msgId));
         showToast('Message deleted');
       } catch (err) {
-        console.error(err);
+        console.error('Delete error:', err);
         showToast('Could not delete message.', 'error');
       }
     }
 
+    async function persistCreateRoom(name, description) {
+      const cleanName = name.trim().toLowerCase().replace(/[^a-z0-9-_ ]/g, '').replace(/\s+/g, '-');
+      if (!cleanName) return;
+
+      try {
+        const ref = await addDoc(collection(db, 'pact_threads'), {
+          type: 'room',
+          name: cleanName,
+          description: description.trim() || 'Workspace channel',
+          createdBy: state.user.uid,
+          createdAt: Date.now()
+        });
+        selectThread(ref.id);
+        showToast(`Created #${cleanName}`);
+      } catch (err) {
+        console.error('Create room error:', err);
+        showToast('Could not create room.', 'error');
+      }
+    }
+
+    async function openOrCreateDm(targetUid) {
+      if (!state.user || !targetUid || targetUid === state.user.uid) return;
+      const pair = [state.user.uid, targetUid].sort();
+      const dmId = `dm-${pair[0]}_${pair[1]}`;
+
+      const existing = state.threads.find(t => t.id === dmId);
+      if (!existing) {
+        try {
+          await setDoc(doc(db, 'pact_threads', dmId), {
+            type: 'dm',
+            participants: pair,
+            createdAt: Date.now()
+          }, { merge: true });
+        } catch (err) {
+          console.error('DM create error:', err);
+          showToast('Could not open direct message.', 'error');
+          return;
+        }
+      }
+      selectThread(dmId);
+    }
+
     // =========================================================================
-    // 10. IMAGE COMPRESSION & VOICE PROTOCOLS
+    // 10. AMETHYST (AMY) GEMINI AI ENGINE WITH EXPONENTIAL BACKOFF
+    // =========================================================================
+    function buildAmethystHistoryContents(threadId, latestPayload) {
+      const priorMsgs = state.messages
+        .filter(m => m.threadId === threadId)
+        .slice(-14);
+
+      const contents = [];
+      const appendMsg = (m) => {
+        const role = m.senderUid === AMETHYST_UID ? 'model' : 'user';
+        const parts = [];
+        if (m.text && m.text.trim()) {
+          parts.push({ text: m.text.trim() });
+        }
+        if (m.mediaType === 'image' && m.mediaUrl && m.mediaUrl.startsWith('data:')) {
+          const match = m.mediaUrl.match(/^data:([^;]+);base64,(.+)$/);
+          if (match) {
+            parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+            if (parts.length === 1) parts.unshift({ text: 'Please analyze this image.' });
+          }
+        } else if (m.mediaType === 'voice') {
+          parts.push({ text: '[User sent a voice note. Let them know you currently read text and images, and invite them to type their request.]' });
+        }
+        if (parts.length > 0) {
+          contents.push({ role, parts });
+        }
+      };
+
+      priorMsgs.forEach(appendMsg);
+
+      const alreadyIncluded = priorMsgs.some(
+        m => m.createdAt === latestPayload.createdAt && m.senderUid === latestPayload.senderUid
+      );
+      if (!alreadyIncluded) {
+        appendMsg(latestPayload);
+      }
+
+      return contents;
+    }
+
+    async function fetchGeminiWithBackoff(payload, maxRetries = 4) {
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${GEMINI_API_KEY}`;
+      let delay = 1000;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (response.ok) return await response.json();
+
+          if (attempt < maxRetries && (response.status === 429 || response.status >= 500)) {
+            await new Promise(res => setTimeout(res, delay));
+            delay *= 2;
+            continue;
+          }
+          throw new Error(`API status ${response.status}`);
+        } catch (err) {
+          if (attempt < maxRetries) {
+            await new Promise(res => setTimeout(res, delay));
+            delay *= 2;
+            continue;
+          }
+          throw err;
+        }
+      }
+    }
+
+    async function triggerAmethystReply(threadId, latestPayload) {
+      if (state.isAiThinking) return;
+      state.isAiThinking = true;
+      renderMessages(true);
+
+      try {
+        const contents = buildAmethystHistoryContents(threadId, latestPayload);
+        const requestPayload = {
+          contents,
+          systemInstruction: {
+            parts: [{ text: AMETHYST_SYSTEM_PROMPT }]
+          }
+        };
+
+        const result = await fetchGeminiWithBackoff(requestPayload);
+        const replyText = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!replyText) throw new Error('Empty response from Amethyst');
+
+        await addDoc(collection(db, 'pact_messages'), {
+          threadId,
+          senderUid: AMETHYST_UID,
+          senderEmail: 'amethyst@pact.parallel',
+          senderName: 'Amethyst (Amy)',
+          text: replyText,
+          mediaType: 'text',
+          mediaUrl: '',
+          duration: 0,
+          replyTo: null,
+          reactions: {},
+          seenBy: [AMETHYST_UID, state.user.uid],
+          createdAt: Date.now()
+        });
+      } catch (err) {
+        console.error('Amethyst error:', err);
+        showToast('Amethyst could not respond right now. Check API key or connection.', 'error');
+      } finally {
+        state.isAiThinking = false;
+        renderMessages(true);
+      }
+    }
+
+    // =========================================================================
+    // 11. IMAGE COMPRESSION & STAGING
     // =========================================================================
     function compressImageFile(file, maxDim = 1080, maxKB = 300) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onerror = () => reject(new Error('Read error'));
+        reader.onerror = () => reject(new Error('Failed to read image'));
         reader.onload = () => {
           const img = new Image();
           img.onerror = () => reject(new Error('Invalid image'));
@@ -1399,12 +1610,13 @@
             canvas.height = height;
             canvas.getContext('2d').drawImage(img, 0, 0, width, height);
 
-            let q = 0.82;
-            let dataUrl = canvas.toDataURL('image/jpeg', q);
-            while (Math.round((dataUrl.length * 3) / 4 / 1024) > maxKB && q > 0.25) {
-              q -= 0.1;
-              dataUrl = canvas.toDataURL('image/jpeg', q);
+            let quality = 0.82;
+            let dataUrl = canvas.toDataURL('image/jpeg', quality);
+            while (Math.round((dataUrl.length * 3) / 4 / 1024) > maxKB && quality > 0.25) {
+              quality -= 0.1;
+              dataUrl = canvas.toDataURL('image/jpeg', quality);
             }
+
             const sizeKB = Math.round((dataUrl.length * 3) / 4 / 1024);
             resolve({ dataUrl, width, height, sizeKB });
           };
@@ -1417,7 +1629,7 @@
     async function handleImageFileSelected(file) {
       if (!file || !file.type.startsWith('image/') || state.surveillanceMode) return;
       try {
-        const compressed = await compressImageFile(file, 1080, 310);
+        const compressed = await compressImageFile(file, 1080, 300);
         state.stagedImage = compressed;
         dom.stagedImagePreview.src = compressed.dataUrl;
         dom.stagedImageMeta.textContent = `${compressed.width}×${compressed.height} • ${compressed.sizeKB} KB`;
@@ -1425,7 +1637,7 @@
         dom.messageInput.focus();
       } catch (err) {
         console.error(err);
-        showToast('Could not process image.', 'error');
+        showToast('Could not process that image.', 'error');
       }
     }
 
@@ -1436,20 +1648,23 @@
       dom.imageFileInput.value = '';
     }
 
+    // =========================================================================
+    // 12. VOICE NOTE RECORDER & CUSTOM AUDIO PLAYER
+    // =========================================================================
     function initVisualizerBars() {
       dom.recordVisualizer.innerHTML = '';
       for (let i = 0; i < 16; i++) {
         const bar = document.createElement('div');
-        bar.className = 'w-1.5 rounded-full bg-gradient-to-t from-rose-500 to-purple-400 transition-all duration-75';
-        bar.style.height = '6px';
+        bar.className = 'w-1 rounded-full bg-gradient-to-t from-purple-500 to-rose-400 transition-all duration-75';
+        bar.style.height = '5px';
         dom.recordVisualizer.appendChild(bar);
       }
     }
 
     function pickSupportedAudioMime() {
-      const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-      for (const m of list) {
-        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) return m;
+      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      for (const mime of candidates) {
+        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) return mime;
       }
       return '';
     }
@@ -1460,6 +1675,7 @@
         showToast('Microphone not supported in this browser.', 'error');
         return;
       }
+
       try {
         stopActiveAudio();
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -1468,19 +1684,25 @@
         state.recordSeconds = 0;
         state.isRecordingCancelled = false;
 
-        const mime = pickSupportedAudioMime();
-        const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+        const mimeType = pickSupportedAudioMime();
+        const options = mimeType ? { mimeType, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 };
+        const recorder = new MediaRecorder(stream, options);
         state.mediaRecorder = recorder;
 
-        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.audioChunks.push(e.data); };
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) state.audioChunks.push(e.data);
+        };
+
         recorder.onstop = () => {
           cleanupRecordingHardware();
           if (state.isRecordingCancelled || state.audioChunks.length === 0) return;
+
           const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
           if (Math.round(blob.size / 1024) > 550) {
-            showToast('Voice note exceeds 60s transfer limit.', 'error');
+            showToast('Voice note too large. Keep it under 60s.', 'error');
             return;
           }
+
           const reader = new FileReader();
           reader.onloadend = async () => {
             await persistSendMessage({
@@ -1496,20 +1718,22 @@
         try {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           state.audioContext = new AudioCtx();
-          const src = state.audioContext.createMediaStreamSource(stream);
+          const source = state.audioContext.createMediaStreamSource(stream);
           const analyser = state.audioContext.createAnalyser();
           analyser.fftSize = 64;
-          src.connect(analyser);
-          const data = new Uint8Array(analyser.frequencyBinCount);
+          source.connect(analyser);
+          const dataArr = new Uint8Array(analyser.frequencyBinCount);
           const bars = dom.recordVisualizer.children;
-          const loop = () => {
-            analyser.getByteFrequencyData(data);
+
+          const drawBars = () => {
+            analyser.getByteFrequencyData(dataArr);
             for (let i = 0; i < bars.length; i++) {
-              bars[i].style.height = `${Math.max(5, Math.min(26, ((data[i] || 0) / 255) * 26))}px`;
+              const h = Math.max(4, Math.min(24, ((dataArr[i] || 0) / 255) * 24));
+              bars[i].style.height = `${h}px`;
             }
-            state.visualizerAnimId = requestAnimationFrame(loop);
+            state.visualizerAnimId = requestAnimationFrame(drawBars);
           };
-          loop();
+          drawBars();
         } catch (_) {}
 
         recorder.start(200);
@@ -1523,8 +1747,8 @@
           if (state.recordSeconds >= 60) stopAndSendRecording();
         }, 1000);
       } catch (err) {
-        console.error(err);
-        showToast('Microphone permission is required for voice notes.', 'error');
+        console.error('Mic error:', err);
+        showToast('Please allow microphone access.', 'error');
       }
     }
 
@@ -1548,10 +1772,15 @@
       if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') state.mediaRecorder.stop();
     }
 
-    // Single-Active Voice Player
     function stopActiveAudio() {
-      if (state.activeAudio) { state.activeAudio.pause(); state.activeAudio = null; }
-      if (state.activeAudioId) { updateAudioPlayerUI(state.activeAudioId, false, 0, null); state.activeAudioId = null; }
+      if (state.activeAudio) {
+        state.activeAudio.pause();
+        state.activeAudio = null;
+      }
+      if (state.activeAudioId) {
+        updateAudioPlayerUI(state.activeAudioId, false, 0, null);
+        state.activeAudioId = null;
+      }
     }
 
     function toggleVoicePlayback(msgId) {
@@ -1561,7 +1790,7 @@
       if (state.activeAudioId === msgId && state.activeAudio) {
         if (state.activeAudio.paused) state.activeAudio.play();
         else state.activeAudio.pause();
-        const dur = Number.isFinite(state.activeAudio.duration) ? state.activeAudio.duration : (msg.duration || 1);
+        const dur = state.activeAudio.duration || msg.duration || 1;
         updateAudioPlayerUI(msgId, !state.activeAudio.paused, state.activeAudio.currentTime / dur, state.activeAudio.currentTime);
         return;
       }
@@ -1576,12 +1805,16 @@
         const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (msg.duration || 1);
         updateAudioPlayerUI(msgId, !audio.paused, audio.currentTime / dur, audio.currentTime);
       });
+
       audio.addEventListener('ended', () => {
         updateAudioPlayerUI(msgId, false, 0, msg.duration || 0);
         state.activeAudio = null;
         state.activeAudioId = null;
       });
-      audio.play().then(() => updateAudioPlayerUI(msgId, true, 0, 0)).catch(() => showToast('Could not play audio.', 'error'));
+
+      audio.play()
+        .then(() => updateAudioPlayerUI(msgId, true, 0, 0))
+        .catch(() => showToast('Could not play voice note.', 'error'));
     }
 
     function seekVoicePlayback(msgId, ratio) {
@@ -1602,46 +1835,54 @@
       const speeds = [1, 1.5, 2];
       state.audioSpeed = speeds[(speeds.indexOf(state.audioSpeed) + 1) % speeds.length];
       if (state.activeAudio) state.activeAudio.playbackRate = state.audioSpeed;
-      document.querySelectorAll('[data-voice-speed]').forEach(b => { b.textContent = `${state.audioSpeed}x`; });
+      document.querySelectorAll('[data-voice-speed]').forEach(btn => {
+        btn.textContent = `${state.audioSpeed}x`;
+      });
     }
 
     function updateAudioPlayerUI(msgId, isPlaying, progress, currentSec) {
       const playIcon = document.querySelector(`[data-voice-play-icon="${msgId}"]`);
       const pauseIcon = document.querySelector(`[data-voice-pause-icon="${msgId}"]`);
-      const barsEl = document.querySelector(`[data-voice-waveform="${msgId}"]`);
-      const timeEl = document.querySelector(`[data-voice-time="${msgId}"]`);
+      const barsContainer = document.querySelector(`[data-voice-waveform="${msgId}"]`);
+      const timeLabel = document.querySelector(`[data-voice-time="${msgId}"]`);
+
       if (playIcon && pauseIcon) {
         playIcon.classList.toggle('hidden', isPlaying);
         pauseIcon.classList.toggle('hidden', !isPlaying);
       }
-      if (barsEl) {
-        const bars = barsEl.children;
-        const active = Math.round(progress * bars.length);
-        for (let i = 0; i < bars.length; i++) bars[i].style.opacity = i < active ? '1' : '0.35';
+      if (barsContainer) {
+        const bars = barsContainer.children;
+        const activeCount = Math.round(progress * bars.length);
+        for (let i = 0; i < bars.length; i++) {
+          bars[i].style.opacity = i < activeCount ? '1' : '0.35';
+        }
       }
-      if (timeEl && currentSec !== null) timeEl.textContent = formatDuration(currentSec);
+      if (timeLabel && currentSec !== null) {
+        timeLabel.textContent = formatDuration(currentSec);
+      }
     }
 
     // =========================================================================
-    // 11. REPLY & SCROLL UTILITIES
+    // 13. REPLY & JUMP-TO-MESSAGE HELPERS
     // =========================================================================
     function startReplyToMessage(msgId) {
       if (state.surveillanceMode) return;
       const msg = state.messages.find(m => m.id === msgId);
       if (!msg) return;
 
+      const senderName = getUserByUid(msg.senderUid)?.name || msg.senderName || 'Member';
       let snippet = msg.text || '';
-      if (msg.mediaType === 'image') snippet = msg.text ? `Image: ${msg.text}` : 'Shared image';
+      if (msg.mediaType === 'image') snippet = msg.text ? `Image: ${msg.text}` : 'Image attachment';
       if (msg.mediaType === 'voice') snippet = `Voice note (${formatDuration(msg.duration)})`;
 
       state.replyingTo = {
         id: msg.id,
-        senderName: msg.senderName || 'Member',
+        senderName,
         snippet: snippet.slice(0, 90),
         imageThumb: msg.mediaType === 'image' ? (msg.mediaUrl || '') : ''
       };
 
-      dom.replyBannerSender.textContent = `Replying to ${state.replyingTo.senderName}`;
+      dom.replyBannerSender.textContent = `Replying to ${senderName}`;
       dom.replyBannerSnippet.textContent = state.replyingTo.snippet;
       if (state.replyingTo.imageThumb) {
         dom.replyBannerThumb.src = state.replyingTo.imageThumb;
@@ -1661,27 +1902,28 @@
 
     function jumpToMessage(msgId) {
       const target = document.querySelector(`[data-message-id="${CSS.escape(msgId)}"]`);
-      if (!target) { showToast('Original message not found.'); return; }
+      if (!target) {
+        showToast('Original message not found.');
+        return;
+      }
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const card = target.querySelector('[data-bubble-card]');
-      if (card) {
-        card.classList.remove('animate-highlight-pulse');
-        void card.offsetWidth;
-        card.classList.add('animate-highlight-pulse');
+      const bubble = target.querySelector('[data-bubble-card]');
+      if (bubble) {
+        bubble.classList.remove('animate-highlight-pulse');
+        void bubble.offsetWidth;
+        bubble.classList.add('animate-highlight-pulse');
       }
     }
 
-    function isChatNearBottom() {
-      const el = dom.chatScrollArea;
-      return el.scrollHeight - el.scrollTop - el.clientHeight < 140;
-    }
-
-    function scrollToBottom(smooth = true) {
-      dom.chatScrollArea.scrollTo({ top: dom.chatScrollArea.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    // =========================================================================
+    // 14. NAVIGATION & RENDERERS
+    // =========================================================================
+    function closeMobileDrawer() {
+      dom.sidebar.classList.add('-translate-x-full');
+      dom.mobileSidebarBackdrop.classList.add('hidden');
     }
 
     function selectThread(threadId) {
-      stopActiveAudio();
       state.activeThreadId = threadId;
       state.searchQuery = '';
       dom.searchInput.value = '';
@@ -1689,25 +1931,44 @@
       clearReplyState();
       clearStagedImage();
       closeMobileDrawer();
-      renderAll(true);
-      markActiveThreadMessagesSeen();
+
+      renderSidebar();
+      renderThreadHeader();
+      renderMessages(true);
+      markThreadMessagesSeen();
     }
 
-    // =========================================================================
-    // 12. RENDERERS (Sidebar, Header, Messages)
-    // =========================================================================
+    function renderUserFooter() {
+      if (!state.user) return;
+      dom.currentUserAvatar.textContent = state.user.initials;
+      dom.currentUserName.textContent = state.user.name;
+      dom.currentUserEmail.textContent = state.user.email;
+      dom.currentUserRoleBadge.classList.toggle('hidden', !state.user.isCeo);
+      dom.ceoSurveillanceCard.classList.toggle('hidden', !state.user.isCeo);
+    }
+
+    function renderThreadHeader() {
+      const thread = state.threads.find(t => t.id === state.activeThreadId) || null;
+      const info = getThreadDisplay(thread);
+      dom.threadHeaderIcon.textContent = info.icon;
+      dom.threadHeaderTitle.textContent = info.title;
+      dom.threadHeaderSubtitle.textContent = info.subtitle;
+      dom.threadSurveillancePill.classList.toggle('hidden', !state.surveillanceMode);
+    }
+
     function renderSidebar() {
       if (!state.user) return;
       const myUid = state.user.uid;
 
-      // Surveillance Directory (ALL rooms + ALL private 1-on-1 DMs across the org)
-      if (state.surveillanceMode && isCEO()) {
-        dom.surveillanceCount.textContent = state.threads.length;
-        dom.surveillanceThreadsList.innerHTML = state.threads.map(t => {
-          const isActive = t.id === state.activeThreadId;
+      if (state.surveillanceMode) {
+        const allThreads = [...state.threads].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        dom.surveillanceCount.textContent = String(allThreads.length);
+        dom.surveillanceThreadsList.innerHTML = allThreads.map(t => {
           const info = getThreadDisplay(t);
+          const isActive = t.id === state.activeThreadId;
           const count = state.messages.filter(m => m.threadId === t.id).length;
           const isPrivateOthers = t.type === 'dm' && !(t.participants || []).includes(myUid);
+          const isOtherAi = (t.type === 'ai' || isAmethystThread(t.id)) && t.ownerUid !== myUid;
 
           return `
             <button
@@ -1720,13 +1981,13 @@
               }"
             >
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-7 h-7 rounded-full ${isActive ? 'bg-white/20 text-white' : (isPrivateOthers ? 'bg-rose-500/20 text-rose-300' : 'bg-purple-500/20 text-purple-300')} flex items-center justify-center text-[11px] font-bold shrink-0">
+                <span class="w-7 h-7 rounded-full ${isActive ? 'bg-white/20 text-white' : (isPrivateOthers || isOtherAi ? 'bg-rose-500/20 text-rose-300' : 'bg-purple-500/20 text-purple-300')} flex items-center justify-center text-[11px] font-bold shrink-0">
                   ${escapeHtml(info.icon)}
                 </span>
                 <div class="min-w-0">
                   <p class="text-xs font-semibold truncate">${escapeHtml(info.title)}</p>
-                  <p class="text-[10px] ${isActive ? 'text-rose-100' : (isPrivateOthers ? 'text-rose-400' : 'text-zinc-400')} truncate">
-                    ${isPrivateOthers ? 'Intercepted Private DM' : (t.type === 'room' ? 'Organization Room' : 'Your Direct Chat')}
+                  <p class="text-[10px] ${isActive ? 'text-rose-100' : (isPrivateOthers || isOtherAi ? 'text-rose-400' : 'text-zinc-400')} truncate">
+                    ${isOtherAi ? 'Intercepted AI Chat' : (isPrivateOthers ? 'Intercepted Private DM' : (t.type === 'room' ? 'Organization Room' : (t.type === 'ai' ? 'Your AI Assistant' : 'Your Direct Chat')))}
                   </p>
                 </div>
               </div>
@@ -1737,97 +1998,66 @@
         return;
       }
 
-      // Standard Rooms
-      const rooms = state.threads.filter(t => t.type === 'room');
+      // Highlight Amethyst (Amy) AI Assistant Button
+      const isAmethystActive = state.activeThreadId === getAmethystThreadId();
+      dom.amethystThreadBtn.className = isAmethystActive
+        ? 'w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left pact-gradient text-white transition'
+        : 'w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left border border-purple-500/25 bg-purple-500/[0.08] hover:bg-purple-500/[0.15] text-zinc-100 transition';
+
+      // Standard Rooms & Direct Messages
+      const { rooms, dms } = getVisibleNormalThreads();
+
       dom.roomsList.innerHTML = rooms.map(r => {
         const isActive = r.id === state.activeThreadId;
-        const unread = state.messages.filter(m =>
-          m.threadId === r.id && m.senderUid !== myUid && !(Array.isArray(m.seenBy) && m.seenBy.includes(myUid))
-        ).length;
-
         return `
           <button
             type="button"
             data-select-thread="${escapeHtml(r.id)}"
             class="w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition ${
               isActive
-                ? 'pact-gradient text-white'
-                : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
+                ? 'bg-white/15 text-white font-semibold'
+                : 'text-zinc-300 hover:bg-white/[0.06]'
             }"
           >
-            <div class="flex items-center gap-2.5 min-w-0">
-              <span class="text-sm font-bold ${isActive ? 'text-white/90' : 'text-purple-400'}">#</span>
-              <span class="text-[13px] font-medium truncate">${escapeHtml(r.name)}</span>
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-purple-400 font-bold text-xs">#</span>
+              <span class="text-[13px] truncate">${escapeHtml(r.name)}</span>
             </div>
-            ${unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-rose-600 text-white'} text-[10px] font-bold">${unread}</span>` : ''}
           </button>
         `;
-      }).join('');
+      }).join('') || `<p class="px-3 py-1.5 text-[11px] text-zinc-500">No rooms yet</p>`;
 
-      // Standard Direct Messages (strictly only those involving the current user)
-      const myDms = state.threads.filter(t => t.type === 'dm' && Array.isArray(t.participants) && t.participants.includes(myUid));
-      if (myDms.length === 0) {
-        dom.dmsList.innerHTML = `<p class="px-2.5 py-2 text-[11px] text-zinc-500">No direct chats yet.</p>`;
-      } else {
-        dom.dmsList.innerHTML = myDms.map(d => {
-          const isActive = d.id === state.activeThreadId;
-          const info = getThreadDisplay(d);
-          const unread = state.messages.filter(m =>
-            m.threadId === d.id && m.senderUid !== myUid && !(Array.isArray(m.seenBy) && m.seenBy.includes(myUid))
-          ).length;
-
-          return `
-            <button
-              type="button"
-              data-select-thread="${escapeHtml(d.id)}"
-              class="w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition ${
-                isActive
-                  ? 'pact-gradient text-white'
-                  : 'text-zinc-300 hover:text-white hover:bg-white/[0.06]'
-              }"
-            >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-6 h-6 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-white/10 text-zinc-200'} flex items-center justify-center text-[10px] font-bold shrink-0">${escapeHtml(info.icon)}</span>
-                <span class="text-[13px] font-medium truncate">${escapeHtml(info.title)}</span>
-              </div>
-              ${unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full ${isActive ? 'bg-white/25 text-white' : 'bg-rose-600 text-white'} text-[10px] font-bold">${unread}</span>` : ''}
-            </button>
-          `;
-        }).join('');
-      }
-    }
-
-    function renderThreadHeader() {
-      const thread = state.threads.find(t => t.id === state.activeThreadId);
-      const info = getThreadDisplay(thread);
-      dom.threadHeaderIcon.textContent = info.icon;
-      dom.threadHeaderTitle.textContent = info.title;
-      dom.threadHeaderSubtitle.textContent = info.subtitle;
-      dom.threadSurveillancePill.classList.toggle('hidden', !state.surveillanceMode);
-      dom.messageInput.placeholder = thread ? `Message ${info.title}...` : 'Write a message...';
+      dom.dmsList.innerHTML = dms.map(d => {
+        const info = getThreadDisplay(d);
+        const isActive = d.id === state.activeThreadId;
+        return `
+          <button
+            type="button"
+            data-select-thread="${escapeHtml(d.id)}"
+            class="w-full px-2.5 py-2 rounded-xl flex items-center gap-2.5 text-left transition ${
+              isActive
+                ? 'bg-white/15 text-white font-semibold'
+                : 'text-zinc-300 hover:bg-white/[0.06]'
+            }"
+          >
+            <span class="w-7 h-7 rounded-full bg-white/10 text-[10px] font-bold text-zinc-200 flex items-center justify-center shrink-0">
+              ${escapeHtml(info.icon)}
+            </span>
+            <span class="text-[13px] truncate">${escapeHtml(info.title)}</span>
+          </button>
+        `;
+      }).join('') || `<p class="px-3 py-1.5 text-[11px] text-zinc-500">No direct messages</p>`;
     }
 
     function renderMessages(shouldScroll = false) {
-      if (!state.user || !state.activeThreadId) {
-        dom.messagesList.innerHTML = `
-          <div class="my-auto flex flex-col items-center justify-center text-center py-12">
-            <div class="w-12 h-12 rounded-2xl bg-black border border-white/15 flex items-center justify-center mb-3 shadow-md">
-              <svg class="w-6 h-6" viewBox="0 0 64 64" fill="none">
-                <polygon points="27,10 35,10 21,54 13,54" fill="#FFFFFF" />
-                <polygon points="43,10 51,10 37,54 29,54" fill="#FFFFFF" />
-              </svg>
-            </div>
-            <p class="font-display text-sm font-semibold text-white">Select a room or direct chat</p>
-            <p class="text-xs text-zinc-400 mt-1">PACT end-to-end workspace protocols ready.</p>
-          </div>
-        `;
-        return;
-      }
-
+      if (!state.user || !state.activeThreadId) return;
       const myUid = state.user.uid;
       const q = state.searchQuery.trim().toLowerCase();
-      const threadMsgs = state.messages.filter(m => m.threadId === state.activeThreadId);
-      const filtered = q ? threadMsgs.filter(m => (m.text || '').toLowerCase().includes(q)) : threadMsgs;
+
+      const threadMessages = state.messages.filter(m => m.threadId === state.activeThreadId);
+      const filtered = q
+        ? threadMessages.filter(m => (m.text || '').toLowerCase().includes(q))
+        : threadMessages;
 
       if (q) {
         dom.searchCount.textContent = `${filtered.length} found`;
@@ -1836,7 +2066,30 @@
         dom.searchCount.classList.add('hidden');
       }
 
-      if (filtered.length === 0) {
+      if (filtered.length === 0 && !state.isAiThinking) {
+        if (!q && isAmethystThread(state.activeThreadId)) {
+          dom.messagesList.innerHTML = `
+            <div class="my-auto flex flex-col items-center justify-center text-center py-10 px-4 max-w-md mx-auto">
+              <div class="w-14 h-14 rounded-2xl pact-gradient flex items-center justify-center text-2xl text-white mb-4 shadow-lg">✦</div>
+              <h3 class="font-display text-lg font-bold text-white">Hi, I'm Amy (Amethyst)</h3>
+              <p class="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+                Your Parallel AI assistant inside PACT. Ask me to draft announcements, summarize notes, brainstorm ideas, or analyze an attached image.
+              </p>
+              <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                <button type="button" data-ai-prompt="Draft a crisp executive update for the #general room." class="px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 hover:border-purple-400/40 text-left text-xs text-zinc-200 transition">
+                  ✦ Draft an executive update
+                </button>
+                <button type="button" data-ai-prompt="Help me structure a quick agenda for today's team standup." class="px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 hover:border-purple-400/40 text-left text-xs text-zinc-200 transition">
+                  ✦ Create a standup agenda
+                </button>
+                <button type="button" data-ai-prompt="Give me 3 sharp ways to respond professionally to a delayed deadline." class="px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 hover:border-purple-400/40 text-left text-xs text-zinc-200 transition sm:col-span-2">
+                  ✦ Polish a response for a delayed deadline
+                </button>
+              </div>
+            </div>
+          `;
+          return;
+        }
         dom.messagesList.innerHTML = `
           <div class="my-auto flex flex-col items-center justify-center text-center py-12">
             <p class="font-display text-sm font-semibold text-white">${q ? 'No matching messages' : 'No messages yet'}</p>
@@ -1850,14 +2103,14 @@
       let lastDateStr = '';
 
       filtered.forEach((msg, idx) => {
-        const isOutgoing = !state.surveillanceMode && msg.senderUid === myUid;
+        const isOutgoing = msg.senderUid === myUid;
         const dateStr = new Date(msg.createdAt || Date.now()).toDateString();
 
         if (dateStr !== lastDateStr) {
           lastDateStr = dateStr;
           html.push(`
             <div class="flex justify-center my-4">
-              <span class="px-3 py-0.5 text-[11px] font-medium text-zinc-500">
+              <span class="px-3 py-0.5 rounded-full bg-white/[0.06] text-[11px] font-medium text-zinc-400">
                 ${escapeHtml(formatDateDivider(msg.createdAt || Date.now()))}
               </span>
             </div>
@@ -1872,10 +2125,9 @@
 
         const senderObj = getUserByUid(msg.senderUid);
         const senderName = senderObj?.name || msg.senderName || 'Member';
-        const senderInitials = senderObj?.initials || getInitials(senderName);
-        const avatarGrad = senderObj?.color || 'from-purple-600 to-rose-600';
+        const senderInitials = senderObj?.initials || getInitials(senderName, msg.senderEmail);
+        const senderColor = senderObj?.color || pickAvatarColor(msg.senderUid);
 
-        // Quoted Reply
         let replyHtml = '';
         if (msg.replyTo && msg.replyTo.id) {
           replyHtml = `
@@ -1884,55 +2136,58 @@
               data-jump-to="${escapeHtml(msg.replyTo.id)}"
               class="w-full text-left mb-2 px-3 py-1.5 rounded-xl flex items-center gap-2 border-l-2 transition ${
                 isOutgoing
-                  ? 'bg-black/20 hover:bg-black/30 border-white/80 text-white'
-                  : 'bg-white/[0.07] hover:bg-white/[0.12] border-purple-400 text-zinc-100'
+                  ? 'bg-black/20 hover:bg-black/30 border-white/70 text-white'
+                  : 'bg-white/[0.06] hover:bg-white/[0.1] border-purple-400 text-zinc-200'
               }"
             >
-              ${msg.replyTo.imageThumb ? `<img src="${escapeHtml(msg.replyTo.imageThumb)}" alt="" class="w-7 h-7 rounded-md object-cover shrink-0" />` : ''}
+              ${msg.replyTo.imageThumb ? `<img src="${escapeHtml(msg.replyTo.imageThumb)}" alt="" class="w-7 h-7 rounded object-cover shrink-0" />` : ''}
               <div class="min-w-0 flex-1">
                 <p class="text-[10px] font-semibold opacity-90 truncate">${escapeHtml(msg.replyTo.senderName || 'Message')}</p>
-                <p class="text-[11px] opacity-75 truncate">${escapeHtml(msg.replyTo.snippet || '')}</p>
+                <p class="text-xs opacity-75 truncate">${escapeHtml(msg.replyTo.snippet || '')}</p>
               </div>
             </button>
           `;
         }
 
-        // Body (Text / Image / Voice)
         let bodyHtml = '';
         if (msg.mediaType === 'image' && msg.mediaUrl) {
           bodyHtml = `
             <div class="space-y-1.5">
               <img
                 src="${escapeHtml(msg.mediaUrl)}"
-                alt="Shared media"
+                alt="Attachment"
                 data-lightbox-src="${escapeHtml(msg.mediaUrl)}"
-                class="max-w-[250px] sm:max-w-[300px] max-h-72 rounded-2xl object-cover cursor-pointer border border-white/10 hover:brightness-95 transition"
+                class="max-w-[240px] sm:max-w-[290px] max-h-72 rounded-2xl object-cover cursor-pointer border border-white/15 hover:brightness-95 transition"
               />
               ${msg.text ? `<p class="text-[14px] whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(msg.text)}</p>` : ''}
             </div>
           `;
         } else if (msg.mediaType === 'voice' && msg.mediaUrl) {
-          const bars = [8, 16, 12, 22, 14, 20, 10, 24, 15, 18, 11, 20, 14, 10, 16, 9];
+          const barHeights = [7, 14, 10, 20, 13, 18, 9, 22, 14, 17, 10, 19, 13, 9, 15, 8];
           bodyHtml = `
-            <div class="flex items-center gap-2.5 min-w-[215px] sm:min-w-[245px] py-0.5">
+            <div class="flex items-center gap-2.5 min-w-[210px] sm:min-w-[240px] py-0.5">
               <button
                 type="button"
                 data-voice-toggle="${escapeHtml(msg.id)}"
-                class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition active:scale-95 ${
-                  isOutgoing ? 'bg-white text-purple-900' : 'pact-gradient text-white'
+                class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition ${
+                  isOutgoing ? 'bg-white text-purple-700' : 'pact-gradient text-white'
                 }"
                 aria-label="Play voice note"
               >
-                <svg data-voice-play-icon="${escapeHtml(msg.id)}" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                <svg data-voice-pause-icon="${escapeHtml(msg.id)}" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                <svg data-voice-play-icon="${escapeHtml(msg.id)}" class="w-3.5 h-3.5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg data-voice-pause-icon="${escapeHtml(msg.id)}" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
               </button>
               <div class="flex-1 flex flex-col gap-1">
-                <div data-voice-waveform="${escapeHtml(msg.id)}" data-voice-seek="${escapeHtml(msg.id)}" class="flex items-center gap-[3px] h-7 cursor-pointer">
-                  ${bars.map(h => `<span class="flex-1 rounded-full ${isOutgoing ? 'bg-white' : 'bg-purple-400'}" style="height:${h}px; opacity:0.35;"></span>`).join('')}
+                <div
+                  data-voice-waveform="${escapeHtml(msg.id)}"
+                  data-voice-seek="${escapeHtml(msg.id)}"
+                  class="flex items-center gap-[3px] h-6 cursor-pointer"
+                >
+                  ${barHeights.map(h => `<span class="flex-1 rounded-full ${isOutgoing ? 'bg-white' : 'bg-purple-400'}" style="height:${h}px; opacity:0.35;"></span>`).join('')}
                 </div>
-                <div class="flex items-center justify-between text-[10px] font-medium opacity-85">
+                <div class="flex items-center justify-between text-[10px] font-medium opacity-80">
                   <span data-voice-time="${escapeHtml(msg.id)}" class="tabular-nums">${formatDuration(msg.duration || 0)}</span>
-                  <button type="button" data-voice-speed="${escapeHtml(msg.id)}" class="px-1.5 py-0.5 rounded-full ${isOutgoing ? 'bg-white/20 hover:bg-white/30' : 'bg-white/10 hover:bg-white/20'}">${state.audioSpeed}x</button>
+                  <button type="button" data-voice-speed="${escapeHtml(msg.id)}" class="px-1.5 py-0.5 rounded bg-white/15">${state.audioSpeed}x</button>
                 </div>
               </div>
             </div>
@@ -1941,72 +2196,76 @@
           bodyHtml = `<p class="text-[14px] whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(msg.text || '')}</p>`;
         }
 
-        // Reactions (Dark Mode iMessage Tapback Pills)
-        const rxEntries = Object.entries(msg.reactions || {}).filter(([, uids]) => Array.isArray(uids) && uids.length > 0);
-        const reactionsHtml = rxEntries.length > 0 ? `
-          <div class="flex flex-wrap gap-1 mt-1.5 ${isOutgoing ? 'justify-end' : 'justify-start'}">
-            ${rxEntries.map(([emoji, uids]) => {
-              const mine = uids.includes(myUid);
-              return `
-                <button
-                  type="button"
-                  ${state.surveillanceMode ? 'disabled' : `data-react-msg="${escapeHtml(msg.id)}" data-react-emoji="${escapeHtml(emoji)}"`}
-                  class="px-2 py-0.5 rounded-full text-[11px] font-medium flex items-center gap-1 border shadow-sm transition ${
-                    mine && !state.surveillanceMode
-                      ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
-                      : 'bg-[#1C1C22] border-white/10 text-zinc-200'
-                  } ${state.surveillanceMode ? 'cursor-default opacity-85' : 'hover:scale-105'}"
-                >
-                  <span>${escapeHtml(emoji)}</span>
-                  <span class="text-[10px] opacity-80">${uids.length}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        ` : '';
+        const reactionEntries = Object.entries(msg.reactions || {}).filter(([, uids]) => Array.isArray(uids) && uids.length > 0);
+        const reactionsHtml = reactionEntries.length > 0
+          ? `
+            <div class="flex flex-wrap gap-1 mt-1.5 ${isOutgoing ? 'justify-end' : 'justify-start'}">
+              ${reactionEntries.map(([emoji, uids]) => {
+                const iReacted = uids.includes(myUid);
+                return `
+                  <button
+                    type="button"
+                    data-react-msg="${escapeHtml(msg.id)}"
+                    data-react-emoji="${escapeHtml(emoji)}"
+                    class="px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1 border transition ${
+                      iReacted
+                        ? 'bg-purple-500/25 border-purple-400 text-purple-200'
+                        : 'bg-[#1C1C22] border-white/10 text-zinc-300 hover:border-white/25'
+                    }"
+                  >
+                    <span>${escapeHtml(emoji)}</span>
+                    <span class="text-[10px]">${uids.length}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `
+          : '';
 
-        // Action Toolbar (Hidden in Surveillance Mode so CEO cannot accidentally interact)
         const toolbarHtml = state.surveillanceMode ? '' : `
           <div class="flex items-center gap-1 self-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-            <button type="button" data-reply-msg="${escapeHtml(msg.id)}" class="p-1.5 rounded-full bg-[#1C1C22] hover:bg-[#2A2A32] text-zinc-400 hover:text-white border border-white/10 shadow-sm transition" title="Reply" aria-label="Reply">
+            <button type="button" data-reply-msg="${escapeHtml(msg.id)}" class="p-1.5 rounded-full bg-[#1C1C22] hover:bg-white/15 text-zinc-400 hover:text-white border border-white/10" title="Reply">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
             </button>
             <div class="relative">
-              <button type="button" data-toggle-react-menu="${escapeHtml(msg.id)}" class="p-1.5 rounded-full bg-[#1C1C22] hover:bg-[#2A2A32] text-zinc-400 hover:text-white border border-white/10 shadow-sm transition" title="React" aria-label="React">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <button type="button" data-toggle-react-menu="${escapeHtml(msg.id)}" class="p-1.5 rounded-full bg-[#1C1C22] hover:bg-white/15 text-zinc-400 hover:text-white border border-white/10" title="React">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
               </button>
               <div data-react-menu="${escapeHtml(msg.id)}" class="hidden absolute bottom-full mb-2 ${isOutgoing ? 'right-0' : 'left-0'} z-30 flex items-center gap-0.5 p-1 rounded-full bg-[#1C1C22] border border-white/15 shadow-2xl">
-                ${QUICK_REACTIONS.map(em => `<button type="button" data-react-msg="${escapeHtml(msg.id)}" data-react-emoji="${em}" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-sm transition hover:scale-110">${em}</button>`).join('')}
-                <button type="button" data-open-custom-emoji="${escapeHtml(msg.id)}" class="w-7 h-7 rounded-full bg-white/10 hover:bg-purple-500/30 text-purple-300 flex items-center justify-center text-sm font-bold">+</button>
+                ${QUICK_REACTIONS.map(emoji => `
+                  <button type="button" data-react-msg="${escapeHtml(msg.id)}" data-react-emoji="${emoji}" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-sm">${emoji}</button>
+                `).join('')}
+                <button type="button" data-open-custom-emoji="${escapeHtml(msg.id)}" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-purple-300 flex items-center justify-center text-xs font-bold">+</button>
               </div>
             </div>
             ${isOutgoing ? `
-              <button type="button" data-delete-msg="${escapeHtml(msg.id)}" class="p-1.5 rounded-full bg-[#1C1C22] hover:bg-rose-950/70 text-zinc-400 hover:text-rose-400 border border-white/10 shadow-sm transition" title="Delete" aria-label="Delete">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              <button type="button" data-delete-msg="${escapeHtml(msg.id)}" class="p-1.5 rounded-full bg-[#1C1C22] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-400 border border-white/10" title="Delete">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
               </button>
             ` : ''}
           </div>
         `;
 
-        // Seen Status (Official iMessage "Read" / "Delivered" style)
-        const othersSeen = (Array.isArray(msg.seenBy) ? msg.seenBy : []).filter(id => id !== msg.senderUid);
-        const seenHtml = othersSeen.length > 0
+        const seenOthers = Array.isArray(msg.seenBy) && msg.seenBy.some(uid => uid !== msg.senderUid);
+        const receiptLabel = seenOthers
           ? `<span class="text-purple-400 font-semibold">Read</span>`
           : `<span class="text-zinc-500">Delivered</span>`;
 
         html.push(`
           <div data-message-id="${escapeHtml(msg.id)}" class="group flex flex-col ${isOutgoing ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-1' : 'mt-3.5'}">
             ${!isGrouped ? `
-              <div class="flex items-center gap-2 mb-1 px-1 ${isOutgoing ? 'flex-row-reverse' : ''}">
-                <span class="text-[11px] font-medium ${isOutgoing ? 'text-purple-300' : 'text-zinc-400'}">${escapeHtml(senderName)}</span>
-                <span class="text-[10px] text-zinc-500 tabular-nums">${formatTime(msg.createdAt || Date.now())}</span>
+              <div class="flex items-center gap-1.5 mb-1 px-1 ${isOutgoing ? 'flex-row-reverse' : ''}">
+                <span class="text-[11px] font-semibold ${msg.senderUid === AMETHYST_UID ? 'text-purple-300' : 'text-zinc-400'}">${escapeHtml(senderName)}</span>
+                <span class="text-[10px] text-zinc-500 tabular-nums">${formatTime(msg.createdAt)}</span>
               </div>
             ` : ''}
 
             <div class="flex items-end gap-2 max-w-[92%] sm:max-w-[78%] ${isOutgoing ? 'flex-row-reverse' : 'flex-row'}">
-              <div class="w-7 h-7 rounded-full bg-gradient-to-br ${avatarGrad} flex items-center justify-center text-[10px] font-bold text-white shrink-0 shadow-sm ${isGrouped ? 'opacity-0' : ''}">
-                ${escapeHtml(senderInitials)}
-              </div>
+              ${!isOutgoing ? `
+                <div class="w-7 h-7 rounded-full bg-gradient-to-br ${senderColor} flex items-center justify-center text-[10px] font-bold text-white shrink-0 ${isGrouped ? 'opacity-0' : ''}">
+                  ${escapeHtml(senderInitials)}
+                </div>
+              ` : ''}
 
               <div class="min-w-0">
                 <div
@@ -2014,18 +2273,15 @@
                   class="rounded-[20px] px-4 py-2.5 transition-all ${
                     isOutgoing
                       ? 'pact-gradient text-white rounded-br-[6px]'
-                      : 'bg-[#262629] text-[#F5F5F7] rounded-bl-[6px]'
+                      : (msg.senderUid === AMETHYST_UID
+                        ? 'bg-[#1A1526] border border-purple-500/35 text-[#F5F5F7] rounded-bl-[6px] shadow-[0_6px_20px_rgba(124,58,237,0.16)]'
+                        : 'bg-[#262629] text-[#F5F5F7] rounded-bl-[6px]')
                   }"
                 >
                   ${replyHtml}
                   ${bodyHtml}
                 </div>
-                ${isOutgoing ? `
-                  <div class="flex items-center justify-end gap-1.5 mt-1 px-1 text-[10px] tabular-nums">
-                    ${seenHtml}
-                    <span class="text-zinc-500">• ${formatTime(msg.createdAt || Date.now())}</span>
-                  </div>
-                ` : ''}
+                ${isOutgoing ? `<div class="flex justify-end mt-0.5 pr-1 text-[10px]">${receiptLabel}</div>` : ''}
                 ${reactionsHtml}
               </div>
 
@@ -2035,74 +2291,47 @@
         `);
       });
 
+      // Amethyst Thinking Indicator Bubble
+      if (state.isAiThinking && isAmethystThread(state.activeThreadId)) {
+        html.push(`
+          <div class="flex flex-col items-start mt-3.5 animate-fade-slide-up">
+            <div class="flex items-end gap-2">
+              <div class="w-7 h-7 rounded-full pact-gradient flex items-center justify-center text-[11px] font-bold text-white shrink-0 shadow-sm">✦</div>
+              <div class="rounded-[20px] rounded-bl-[6px] px-4 py-3 bg-[#1A1526] border border-purple-500/35 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-purple-400 animate-bounce" style="animation-delay: 0ms"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-fuchsia-400 animate-bounce" style="animation-delay: 140ms"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-bounce" style="animation-delay: 280ms"></span>
+                <span class="text-[11px] text-purple-300 font-medium ml-1.5">Amy is thinking...</span>
+              </div>
+            </div>
+          </div>
+        `);
+      }
+
       dom.messagesList.innerHTML = html.join('');
       if (shouldScroll) scrollToBottom(false);
     }
 
-    function renderAll(shouldScroll = false) {
-      renderSidebar();
-      renderThreadHeader();
-      renderMessages(shouldScroll);
+    // =========================================================================
+    // 15. MODALS & CUSTOM EMOJI PICKER
+    // =========================================================================
+    function openLightbox(src) {
+      dom.lightboxImg.src = src;
+      dom.lightboxDownloadBtn.href = src;
+      dom.lightboxModal.classList.remove('hidden');
     }
 
-    // =========================================================================
-    // 13. MODALS & PICKERS
-    // =========================================================================
-    function openNewDmModal() {
-      if (!state.user) return;
-      const others = state.users.filter(u => u.uid !== state.user.uid);
-      if (others.length === 0) {
-        dom.dmDirectoryList.innerHTML = `<p class="p-4 text-xs text-zinc-400 text-center">No other team members have signed in yet.</p>`;
-      } else {
-        dom.dmDirectoryList.innerHTML = others.map(u => `
-          <button
-            type="button"
-            data-start-dm-uid="${escapeHtml(u.uid)}"
-            class="w-full p-2.5 rounded-2xl hover:bg-white/[0.06] flex items-center justify-between gap-3 text-left transition"
-          >
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-9 h-9 rounded-full bg-gradient-to-br ${u.color || 'from-purple-600 to-rose-600'} flex items-center justify-center text-xs font-bold text-white shrink-0">
-                ${escapeHtml(u.initials || getInitials(u.name))}
-              </div>
-              <div class="min-w-0">
-                <p class="text-xs font-semibold text-white truncate">${escapeHtml(u.name)}</p>
-                <p class="text-[11px] text-zinc-400 truncate">${escapeHtml(u.role || 'Member')} • ${escapeHtml(u.email)}</p>
-              </div>
-            </div>
-            <span class="text-[11px] font-semibold text-purple-300 shrink-0">Message</span>
-          </button>
-        `).join('');
-      }
-      dom.newDmModal.classList.remove('hidden');
-    }
-
-    function openMembersModal() {
-      const thread = state.threads.find(t => t.id === state.activeThreadId);
-      if (!thread) return;
-      const list = thread.type === 'room'
-        ? state.users
-        : (thread.participants || []).map(uid => getUserByUid(uid)).filter(Boolean);
-
-      dom.membersModalList.innerHTML = list.map(u => `
-        <div class="flex items-center gap-3 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10">
-          <div class="w-8 h-8 rounded-full bg-gradient-to-br ${u.color || 'from-purple-600 to-rose-600'} flex items-center justify-center text-xs font-bold text-white shrink-0">
-            ${escapeHtml(u.initials || getInitials(u.name))}
-          </div>
-          <div class="min-w-0">
-            <p class="text-xs font-semibold text-white truncate">${escapeHtml(u.name)}</p>
-            <p class="text-[11px] text-zinc-400 truncate">${escapeHtml(u.role || 'Member')} • ${escapeHtml(u.email)}</p>
-          </div>
-        </div>
-      `).join('');
-      dom.membersModal.classList.remove('hidden');
+    function closeLightbox() {
+      dom.lightboxModal.classList.add('hidden');
+      dom.lightboxImg.src = '';
     }
 
     function extractFirstGrapheme(rawText) {
       const trimmed = (rawText || '').trim();
       if (!trimmed) return '';
       if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
-        const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-        const first = seg.segment(trimmed)[Symbol.iterator]().next().value;
+        const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+        const first = segmenter.segment(trimmed)[Symbol.iterator]().next().value;
         return first ? first.segment : '';
       }
       return Array.from(trimmed)[0] || '';
@@ -2112,60 +2341,88 @@
       state.pendingReactMsgId = msgId;
       dom.customEmojiInput.value = '';
       if (dom.customEmojiGrid.children.length === 0) {
-        dom.customEmojiGrid.innerHTML = EXTRA_EMOJIS.map(e => `
-          <button type="button" data-pick-custom-emoji="${e}" class="w-9 h-9 rounded-lg hover:bg-white/10 flex items-center justify-center text-lg transition hover:scale-110">${e}</button>
+        dom.customEmojiGrid.innerHTML = EXTRA_EMOJIS.map(emoji => `
+          <button type="button" data-pick-custom-emoji="${emoji}" class="w-9 h-9 rounded-xl hover:bg-white/10 flex items-center justify-center text-lg transition">${emoji}</button>
         `).join('');
       }
       dom.customEmojiModal.classList.remove('hidden');
       setTimeout(() => dom.customEmojiInput.focus(), 50);
     }
 
-    // =========================================================================
-    // 14. EVENT LISTENERS
-    // =========================================================================
-    function setAuthMode(mode) {
-      state.authMode = mode;
-      const isSignUp = mode === 'signup';
+    function openDmDirectoryModal() {
+      const myUid = state.user?.uid;
+      const others = state.users.filter(u => u.uid !== myUid && u.uid !== AMETHYST_UID);
+      dom.dmDirectoryList.innerHTML = others.length > 0
+        ? others.map(u => `
+            <button
+              type="button"
+              data-start-dm="${escapeHtml(u.uid)}"
+              class="w-full px-3 py-2.5 rounded-xl hover:bg-white/[0.08] flex items-center gap-3 text-left transition"
+            >
+              <div class="w-9 h-9 rounded-full bg-gradient-to-br ${u.color || pickAvatarColor(u.uid)} flex items-center justify-center text-xs font-bold text-white shrink-0">
+                ${escapeHtml(u.initials || getInitials(u.name, u.email))}
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-white truncate">${escapeHtml(u.name)}</p>
+                <p class="text-[11px] text-zinc-400 truncate">${escapeHtml(u.email)}</p>
+              </div>
+            </button>
+          `).join('')
+        : `<p class="p-4 text-center text-xs text-zinc-400">No other team members have signed in yet.</p>`;
 
-      dom.tabSigninBtn.className = isSignUp
-        ? 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition'
-        : 'py-2 rounded-lg text-xs font-semibold text-white bg-white/15 shadow-sm transition';
-      dom.tabSignupBtn.className = isSignUp
-        ? 'py-2 rounded-lg text-xs font-semibold text-white bg-white/15 shadow-sm transition'
-        : 'py-2 rounded-lg text-xs font-semibold text-zinc-400 hover:text-white transition';
-
-      dom.signupNameGroup.classList.toggle('hidden', !isSignUp);
-      dom.signupName.required = isSignUp;
-      dom.emailFormatHint.classList.toggle('hidden', !isSignUp);
-      dom.loginPassword.autocomplete = isSignUp ? 'new-password' : 'current-password';
-      dom.loginSubmitBtn.textContent = isSignUp ? 'Create PACT Account' : 'Sign In to Workspace';
-      dom.loginError.classList.add('hidden');
+      dom.newDmModal.classList.remove('hidden');
     }
 
+    function openMembersModal() {
+      const thread = state.threads.find(t => t.id === state.activeThreadId);
+      let list = [];
+      if (isAmethystThread(state.activeThreadId)) {
+        list = [getUserByUid(state.user.uid) || state.user, getUserByUid(AMETHYST_UID)];
+      } else if (thread && thread.type === 'dm') {
+        list = (thread.participants || []).map(uid => getUserByUid(uid)).filter(Boolean);
+      } else {
+        list = state.users;
+      }
+
+      dom.membersModalList.innerHTML = list.map(u => `
+        <div class="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-br ${u.color || pickAvatarColor(u.uid)} flex items-center justify-center text-xs font-bold text-white shrink-0">
+              ${escapeHtml(u.initials || getInitials(u.name, u.email))}
+            </div>
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-white truncate">${escapeHtml(u.name)}</p>
+              <p class="text-[10px] text-zinc-400 truncate">${escapeHtml(u.email)}</p>
+            </div>
+          </div>
+          ${u.role === 'CEO' ? `<span class="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/30 text-[9px] font-bold uppercase text-rose-300">CEO</span>` : ''}
+        </div>
+      `).join('') || `<p class="text-xs text-zinc-400 text-center py-4">No members loaded.</p>`;
+
+      dom.membersModal.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 16. EVENT LISTENERS
+    // =========================================================================
     dom.tabSigninBtn.addEventListener('click', () => setAuthMode('signin'));
     dom.tabSignupBtn.addEventListener('click', () => setAuthMode('signup'));
 
     dom.togglePasswordBtn.addEventListener('click', () => {
-      const hidden = dom.loginPassword.type === 'password';
-      dom.loginPassword.type = hidden ? 'text' : 'password';
-      dom.eyeIconOpen.classList.toggle('hidden', hidden);
-      dom.eyeIconClosed.classList.toggle('hidden', !hidden);
+      const isHidden = dom.loginPassword.type === 'password';
+      dom.loginPassword.type = isHidden ? 'text' : 'password';
+      dom.eyeIconOpen.classList.toggle('hidden', isHidden);
+      dom.eyeIconClosed.classList.toggle('hidden', !isHidden);
     });
 
+    // Sign In / Sign Up Form Submit
     dom.loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       dom.loginError.classList.add('hidden');
-      if (!IS_LIVE_FIREBASE) {
-        dom.loginError.textContent = 'Firebase is not configured yet. Paste your keys into MY_FIREBASE_CONFIG.';
-        dom.loginError.classList.remove('hidden');
-        return;
-      }
-
-      const email = dom.loginEmail.value.trim().toLowerCase();
+      const email = normalizeEmail(dom.loginEmail.value);
       const password = dom.loginPassword.value;
-      const isSignUp = state.authMode === 'signup';
 
-      if (isSignUp) {
+      if (state.authMode === 'signup') {
         const fullName = dom.signupName.value.trim();
         if (!fullName) {
           dom.loginError.textContent = 'Please enter your full name.';
@@ -2173,45 +2430,48 @@
           return;
         }
         if (!PACT_EMAIL_REGEX.test(email)) {
-          dom.loginError.textContent = `Email must follow the format: username${ALLOWED_SIGNUP_DOMAIN}`;
+          dom.loginError.textContent = `Work email must follow the format: name${ALLOWED_SIGNUP_DOMAIN}`;
           dom.loginError.classList.remove('hidden');
           return;
         }
         if (password.length < 6) {
-          dom.loginError.textContent = 'Password must be at least 6 characters long.';
+          dom.loginError.textContent = 'Password must be at least 6 characters.';
           dom.loginError.classList.remove('hidden');
           return;
         }
+
+        dom.loginSubmitBtn.disabled = true;
+        dom.loginSubmitBtn.classList.add('opacity-70');
+        try {
+          const cred = await createUserWithEmailAndPassword(auth, email, password);
+          await updateProfile(cred.user, { displayName: fullName });
+          await ensureUserProfileAndGeneralRoom(cred.user, fullName);
+        } catch (err) {
+          console.error('Sign up error:', err);
+          let msg = 'Could not create account.';
+          if (err.code === 'auth/email-already-in-use') msg = 'This @pact.parallel email is already registered. Switch to Sign In.';
+          else if (err.code === 'auth/invalid-email') msg = 'Invalid email format.';
+          else if (err.code === 'auth/weak-password') msg = 'Password should be at least 6 characters.';
+          dom.loginError.textContent = msg;
+          dom.loginError.classList.remove('hidden');
+        } finally {
+          dom.loginSubmitBtn.disabled = false;
+          dom.loginSubmitBtn.classList.remove('opacity-70');
+        }
+        return;
       }
 
+      // Sign In
       dom.loginSubmitBtn.disabled = true;
       dom.loginSubmitBtn.classList.add('opacity-70');
       try {
-        if (isSignUp) {
-          const fullName = dom.signupName.value.trim();
-          state.pendingSignupName = fullName;
-          const cred = await createUserWithEmailAndPassword(auth, email, password);
-          await updateProfile(cred.user, { displayName: fullName });
-          showToast(`Welcome to PACT, ${fullName}`);
-        } else {
-          await signInWithEmailAndPassword(auth, email, password);
-        }
+        await signInWithEmailAndPassword(auth, email, password);
       } catch (err) {
-        console.error(err);
-        state.pendingSignupName = '';
-        let friendly = isSignUp
-          ? 'Could not create account. Check your details and try again.'
-          : 'Invalid credentials or unauthorized domain. Check Firebase settings.';
-        if (err.code === 'auth/email-already-in-use') {
-          friendly = 'That @pact.parallel email is already registered. Switch to Sign In instead.';
-        } else if (err.code === 'auth/weak-password') {
-          friendly = 'Password is too weak. Use at least 6 characters.';
-        } else if (err.code === 'auth/invalid-email') {
-          friendly = `Invalid email format. Use username${ALLOWED_SIGNUP_DOMAIN}.`;
-        } else if (err.code === 'auth/unauthorized-domain') {
-          friendly = 'This domain is not authorized in Firebase Authentication settings.';
-        }
-        dom.loginError.textContent = friendly;
+        console.error('Sign in error:', err);
+        let msg = 'Invalid email or password.';
+        if (err.code === 'auth/unauthorized-domain') msg = 'Authorize this domain in Firebase Authentication settings.';
+        else if (err.code === 'auth/too-many-requests') msg = 'Too many attempts. Please wait a moment.';
+        dom.loginError.textContent = msg;
         dom.loginError.classList.remove('hidden');
       } finally {
         dom.loginSubmitBtn.disabled = false;
@@ -2219,22 +2479,26 @@
       }
     });
 
+    // Sign Out
     dom.signOutBtn.addEventListener('click', async () => {
       stopActiveAudio();
-      if (state.surveillanceMode) setSurveillanceMode(false);
       cleanupSubscriptions();
-      if (auth) await signOut(auth);
+      setSurveillanceMode(false);
+      await signOut(auth);
     });
 
-    // Surveillance Controls
+    // Mobile Sidebar Drawer
+    dom.openMobileSidebar.addEventListener('click', () => {
+      dom.sidebar.classList.remove('-translate-x-full');
+      dom.mobileSidebarBackdrop.classList.remove('hidden');
+    });
+    dom.closeMobileSidebar.addEventListener('click', closeMobileDrawer);
+    dom.mobileSidebarBackdrop.addEventListener('click', closeMobileDrawer);
+
+    // CEO Surveillance Mode Switches
     dom.surveillanceToggleBtn.addEventListener('click', () => setSurveillanceMode(!state.surveillanceMode));
     dom.exitSurveillanceBtn.addEventListener('click', () => setSurveillanceMode(false));
     dom.unlockExitSurveillanceBtn.addEventListener('click', () => setSurveillanceMode(false));
-
-    // Mobile Sidebar
-    dom.openMobileSidebar.addEventListener('click', openMobileDrawer);
-    dom.closeMobileSidebar.addEventListener('click', closeMobileDrawer);
-    dom.mobileSidebarBackdrop.addEventListener('click', closeMobileDrawer);
 
     // Sidebar Thread Selection (Delegated)
     dom.sidebar.addEventListener('click', (e) => {
@@ -2242,7 +2506,13 @@
       if (btn) selectThread(btn.dataset.selectThread);
     });
 
-    // Create Room & New DM Modals
+    // Open Amethyst (Amy) AI Assistant Chat
+    dom.amethystThreadBtn.addEventListener('click', () => {
+      const aiThreadId = getAmethystThreadId();
+      if (aiThreadId) selectThread(aiThreadId);
+    });
+
+    // New Room & New DM Modals
     dom.openNewRoomBtn.addEventListener('click', () => {
       dom.newRoomName.value = '';
       dom.newRoomDesc.value = '';
@@ -2253,31 +2523,41 @@
     dom.newRoomForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       dom.newRoomModal.classList.add('hidden');
-      await createRoom(dom.newRoomName.value, dom.newRoomDesc.value);
+      await persistCreateRoom(dom.newRoomName.value, dom.newRoomDesc.value);
     });
 
-    dom.openNewDmBtn.addEventListener('click', openNewDmModal);
+    dom.openNewDmBtn.addEventListener('click', openDmDirectoryModal);
     dom.dmDirectoryList.addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-start-dm-uid]');
+      const btn = e.target.closest('[data-start-dm]');
       if (!btn) return;
       dom.newDmModal.classList.add('hidden');
-      await startOrOpenDm(btn.dataset.startDmUid);
+      await openOrCreateDm(btn.dataset.startDm);
     });
 
     dom.openMembersBtn.addEventListener('click', openMembersModal);
 
-    // Search Controls
+    // Search Drawer
     dom.toggleSearchBtn.addEventListener('click', () => {
-      const hidden = dom.searchDrawer.classList.toggle('hidden');
-      if (!hidden) dom.searchInput.focus();
-      else { state.searchQuery = ''; dom.searchInput.value = ''; renderMessages(false); }
+      const isHidden = dom.searchDrawer.classList.toggle('hidden');
+      if (!isHidden) dom.searchInput.focus();
+      else {
+        state.searchQuery = '';
+        dom.searchInput.value = '';
+        renderMessages(false);
+      }
     });
-    dom.searchInput.addEventListener('input', (e) => { state.searchQuery = e.target.value; renderMessages(false); });
+    dom.searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderMessages(false);
+    });
     dom.closeSearchBtn.addEventListener('click', () => {
-      state.searchQuery = ''; dom.searchInput.value = ''; dom.searchDrawer.classList.add('hidden'); renderMessages(false);
+      state.searchQuery = '';
+      dom.searchInput.value = '';
+      dom.searchDrawer.classList.add('hidden');
+      renderMessages(false);
     });
 
-    // Composer Submit & Keyboard
+    // Composer Submit & Keyboard Handling
     dom.composerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (state.surveillanceMode) return;
@@ -2306,7 +2586,45 @@
       }
     });
 
-    // Image Attach, Paste & Drag-Drop
+    // Clipboard Paste & Drag-Drop Images
+    window.addEventListener('paste', (e) => {
+      if (!state.user || state.surveillanceMode) return;
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            handleImageFileSelected(file);
+            break;
+          }
+        }
+      }
+    });
+
+    let dragCounter = 0;
+    dom.appShell.addEventListener('dragenter', (e) => {
+      if (state.surveillanceMode) return;
+      e.preventDefault();
+      dragCounter++;
+      dom.dropOverlay.classList.remove('hidden');
+    });
+    dom.appShell.addEventListener('dragover', (e) => e.preventDefault());
+    dom.appShell.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) dom.dropOverlay.classList.add('hidden');
+    });
+    dom.appShell.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dom.dropOverlay.classList.add('hidden');
+      if (state.surveillanceMode) return;
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith('image/')) handleImageFileSelected(file);
+    });
+
+    // Attach / Cancel Media & Voice Controls
     dom.attachImageBtn.addEventListener('click', () => dom.imageFileInput.click());
     dom.imageFileInput.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
@@ -2315,50 +2633,68 @@
     dom.cancelImageBtn.addEventListener('click', clearStagedImage);
     dom.cancelReplyBtn.addEventListener('click', clearReplyState);
 
-    window.addEventListener('paste', (e) => {
-      if (!state.user || state.surveillanceMode) return;
-      for (const item of (e.clipboardData?.items || [])) {
-        if (item.type.startsWith('image/')) {
-          const f = item.getAsFile();
-          if (f) { e.preventDefault(); handleImageFileSelected(f); break; }
-        }
-      }
-    });
-
-    let dragCounter = 0;
-    dom.appShell.addEventListener('dragenter', (e) => {
-      if (state.surveillanceMode) return;
-      e.preventDefault(); dragCounter++; dom.dropOverlay.classList.remove('hidden');
-    });
-    dom.appShell.addEventListener('dragover', (e) => e.preventDefault());
-    dom.appShell.addEventListener('dragleave', (e) => {
-      e.preventDefault(); dragCounter = Math.max(0, dragCounter - 1);
-      if (dragCounter === 0) dom.dropOverlay.classList.add('hidden');
-    });
-    dom.appShell.addEventListener('drop', (e) => {
-      e.preventDefault(); dragCounter = 0; dom.dropOverlay.classList.add('hidden');
-      if (state.surveillanceMode) return;
-      const f = e.dataTransfer?.files?.[0];
-      if (f && f.type.startsWith('image/')) handleImageFileSelected(f);
-    });
-
-    // Voice Recording Controls
     dom.startRecordBtn.addEventListener('click', startVoiceRecording);
     dom.cancelRecordBtn.addEventListener('click', cancelVoiceRecording);
     dom.sendRecordBtn.addEventListener('click', stopAndSendRecording);
 
+    // Delete & Custom Emoji Modals
+    dom.confirmDeleteBtn.addEventListener('click', async () => {
+      const id = state.pendingDeleteId;
+      state.pendingDeleteId = null;
+      dom.deleteModal.classList.add('hidden');
+      if (id) await persistDeleteMessage(id);
+    });
+
+    dom.customEmojiForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const emoji = extractFirstGrapheme(dom.customEmojiInput.value);
+      const msgId = state.pendingReactMsgId;
+      if (!emoji) return;
+      state.pendingReactMsgId = null;
+      dom.customEmojiModal.classList.add('hidden');
+      if (msgId) await persistToggleReaction(msgId, emoji);
+    });
+
+    dom.customEmojiGrid.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-pick-custom-emoji]');
+      if (!btn) return;
+      const msgId = state.pendingReactMsgId;
+      state.pendingReactMsgId = null;
+      dom.customEmojiModal.classList.add('hidden');
+      if (msgId) await persistToggleReaction(msgId, btn.dataset.pickCustomEmoji);
+    });
+
+    dom.closeLightboxBtn.addEventListener('click', closeLightbox);
+    dom.lightboxModal.addEventListener('click', (e) => {
+      if (e.target === dom.lightboxModal) closeLightbox();
+    });
+
+    document.querySelectorAll('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const modal = document.getElementById(btn.dataset.closeModal);
+        if (modal) modal.classList.add('hidden');
+      });
+    });
+
+    [dom.newRoomModal, dom.newDmModal, dom.membersModal, dom.deleteModal, dom.customEmojiModal].forEach(modal => {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+    });
+
     // Delegated Message Feed Clicks
     dom.messagesList.addEventListener('click', (e) => {
+      const aiPromptBtn = e.target.closest('[data-ai-prompt]');
+      if (aiPromptBtn && !state.surveillanceMode) {
+        persistSendMessage({ text: aiPromptBtn.dataset.aiPrompt, mediaType: 'text' });
+        return;
+      }
+
       const jump = e.target.closest('[data-jump-to]');
       if (jump) { jumpToMessage(jump.dataset.jumpTo); return; }
 
       const img = e.target.closest('[data-lightbox-src]');
-      if (img) {
-        dom.lightboxImg.src = img.dataset.lightboxSrc;
-        dom.lightboxDownloadBtn.href = img.dataset.lightboxSrc;
-        dom.lightboxModal.classList.remove('hidden');
-        return;
-      }
+      if (img) { openLightbox(img.dataset.lightboxSrc); return; }
 
       const vToggle = e.target.closest('[data-voice-toggle]');
       if (vToggle) { toggleVoicePlayback(vToggle.dataset.voiceToggle); return; }
@@ -2378,27 +2714,27 @@
       const replyBtn = e.target.closest('[data-reply-msg]');
       if (replyBtn) { startReplyToMessage(replyBtn.dataset.replyMsg); return; }
 
-      const toggleRx = e.target.closest('[data-toggle-react-menu]');
-      if (toggleRx) {
-        const id = toggleRx.dataset.toggleReactMenu;
+      const toggleReact = e.target.closest('[data-toggle-react-menu]');
+      if (toggleReact) {
+        const targetId = toggleReact.dataset.toggleReactMenu;
         document.querySelectorAll('[data-react-menu]').forEach(m => {
-          if (m.dataset.reactMenu === id) m.classList.toggle('hidden');
+          if (m.dataset.reactMenu === targetId) m.classList.toggle('hidden');
           else m.classList.add('hidden');
         });
         return;
       }
 
-      const rxBtn = e.target.closest('[data-react-msg]');
-      if (rxBtn) {
+      const reactBtn = e.target.closest('[data-react-msg]');
+      if (reactBtn) {
         document.querySelectorAll('[data-react-menu]').forEach(m => m.classList.add('hidden'));
-        persistToggleReaction(rxBtn.dataset.reactMsg, rxBtn.dataset.reactEmoji);
+        persistToggleReaction(reactBtn.dataset.reactMsg, reactBtn.dataset.reactEmoji);
         return;
       }
 
-      const customRx = e.target.closest('[data-open-custom-emoji]');
-      if (customRx) {
+      const customEmojiBtn = e.target.closest('[data-open-custom-emoji]');
+      if (customEmojiBtn) {
         document.querySelectorAll('[data-react-menu]').forEach(m => m.classList.add('hidden'));
-        openCustomEmojiModal(customRx.dataset.openCustomEmoji);
+        openCustomEmojiModal(customEmojiBtn.dataset.openCustomEmoji);
         return;
       }
 
@@ -2406,47 +2742,7 @@
       if (delBtn) {
         state.pendingDeleteId = delBtn.dataset.deleteMsg;
         dom.deleteModal.classList.remove('hidden');
-        return;
       }
-    });
-
-    // Delete & Custom Emoji Modal Actions
-    dom.confirmDeleteBtn.addEventListener('click', async () => {
-      const id = state.pendingDeleteId;
-      state.pendingDeleteId = null;
-      dom.deleteModal.classList.add('hidden');
-      if (id) await persistDeleteMessage(id);
-    });
-
-    dom.customEmojiForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const em = extractFirstGrapheme(dom.customEmojiInput.value);
-      const id = state.pendingReactMsgId;
-      if (!em) return;
-      state.pendingReactMsgId = null;
-      dom.customEmojiModal.classList.add('hidden');
-      if (id) await persistToggleReaction(id, em);
-    });
-
-    dom.customEmojiGrid.addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-pick-custom-emoji]');
-      if (!btn) return;
-      const id = state.pendingReactMsgId;
-      state.pendingReactMsgId = null;
-      dom.customEmojiModal.classList.add('hidden');
-      if (id) await persistToggleReaction(id, btn.dataset.pickCustomEmoji);
-    });
-
-    // Lightbox & Generic Modal Close
-    dom.closeLightboxBtn.addEventListener('click', () => { dom.lightboxModal.classList.add('hidden'); dom.lightboxImg.src = ''; });
-    dom.lightboxModal.addEventListener('click', (e) => { if (e.target === dom.lightboxModal) { dom.lightboxModal.classList.add('hidden'); dom.lightboxImg.src = ''; } });
-
-    document.querySelectorAll('[data-close-modal]').forEach(btn => {
-      btn.addEventListener('click', () => document.getElementById(btn.dataset.closeModal)?.classList.add('hidden'));
-    });
-
-    [dom.newRoomModal, dom.newDmModal, dom.membersModal, dom.deleteModal, dom.customEmojiModal].forEach(modal => {
-      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
     });
 
     document.addEventListener('click', (e) => {
@@ -2456,27 +2752,42 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') markActiveThreadMessagesSeen();
+      if (document.visibilityState === 'visible') markThreadMessagesSeen();
     });
-    window.addEventListener('focus', markActiveThreadMessagesSeen);
+    window.addEventListener('focus', markThreadMessagesSeen);
 
     // =========================================================================
-    // 15. LIVE FIREBASE AUTH OBSERVER
+    // 17. AUTH STATE OBSERVER & BOOTSTRAP
     // =========================================================================
-    if (IS_LIVE_FIREBASE && auth) {
-      onAuthStateChanged(auth, (fbUser) => {
-        if (fbUser) {
-          dom.authScreen.classList.add('hidden');
-          dom.appShell.classList.remove('hidden');
-          subscribeLiveFirestore(fbUser);
-        } else {
-          cleanupSubscriptions();
-          state.user = null;
-          dom.appShell.classList.add('hidden');
-          dom.authScreen.classList.remove('hidden');
-        }
-      });
-    }
+    onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        const email = normalizeEmail(fbUser.email);
+        const name = (fbUser.displayName || email.split('@')[0] || 'Member').trim();
+        state.user = {
+          uid: fbUser.uid,
+          email,
+          name,
+          isCeo: isCeoEmail(email),
+          initials: getInitials(name, email)
+        };
+
+        await ensureUserProfileAndGeneralRoom(fbUser);
+        dom.authScreen.classList.add('hidden');
+        dom.appShell.classList.remove('hidden');
+        renderUserFooter();
+        subscribeToFirestore();
+      } else {
+        cleanupSubscriptions();
+        state.user = null;
+        state.users = [];
+        state.threads = [];
+        state.messages = [];
+        state.activeThreadId = null;
+        state.surveillanceMode = false;
+        dom.appShell.classList.add('hidden');
+        dom.authScreen.classList.remove('hidden');
+      }
+    });
   </script>
 </body>
 </html>
