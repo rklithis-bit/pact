@@ -917,12 +917,17 @@
     const AMETHYST_UID = 'amethyst-ai';
     const AMETHYST_CONFIG_DOC_ID = 'system-amethyst-config';
     const AMETHYST_BUILT_IN_MODEL = {
-      // Single built-in API slot: paste your Gemini ("AIza..."), Groq ("gsk_..."), or OpenRouter ("sk-or-...") key here.
-      // Leaving this empty "" automatically uses the runtime Gemini model in Canvas Preview and backup cloud relay live.
-      apiKey: '',
+      // Built-in OpenRouter key integrated directly for all PARALLEL workspace members
+      apiKey: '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',
       geminiModel: 'gemini-3-flash-preview',
       groqModel: 'qwen/qwen3-32b',
       openRouterModel: 'qwen/qwen3.5-9b',
+      openRouterFallbacks: [
+        'qwen/qwen3-8b',
+        'qwen/qwen3-30b-a3b:free',
+        'qwen/qwen3-235b-a22b:free',
+        'openrouter/free'
+      ],
       ttsModel: 'gemini-2.5-flash-preview-tts',
       defaultVoice: 'Aoede'
     };
@@ -2009,20 +2014,7 @@
 
         // Merge consecutive same-role messages so Gemini always receives valid alternating turns
         const last = contents[contents.length - 1];
-        if (last && last.role === role) {
-          last.parts.push(...parts);
-        } else {
-          contents.push({ role, parts });
-        }
-      });
-
-      while (contents.length > 0 && contents[0].role !== 'user') {
-        contents.shift();
-      }
-      return contents;
-    }
-
-    function buildOpenAiMessages(threadId, latestPayload, systemPrompt) {
+    function buildOpenAiMessages(threadId, latestPayload, systemPrompt, allowImages = false) {
       const priorMsgs = state.messages
         .filter(m => m.threadId === threadId)
         .slice(-12);
@@ -2030,7 +2022,20 @@
       const msgs = [{ role: 'system', content: systemPrompt }];
       const pushMsg = (m) => {
         const role = m.senderUid === AMETHYST_UID ? 'assistant' : 'user';
-        const content = m.text?.trim() || (m.mediaType === 'image' ? '[Image attached]' : (m.mediaType === 'voice' ? '[Voice note attached]' : ''));
+        const textVal = (m.text || '').trim();
+
+        if (allowImages && role === 'user' && m.mediaType === 'image' && m.mediaUrl && m.mediaUrl.startsWith('data:')) {
+          msgs.push({
+            role: 'user',
+            content: [
+              { type: 'text', text: textVal || 'Analyze this image and provide a concise PARALLEL assessment.' },
+              { type: 'image_url', image_url: { url: m.mediaUrl } }
+            ]
+          });
+          return;
+        }
+
+        const content = textVal || (m.mediaType === 'image' ? '[Image attached]' : (m.mediaType === 'voice' ? '[Voice note attached]' : ''));
         if (content) msgs.push({ role, content });
       };
 
@@ -2041,24 +2046,58 @@
       if (!alreadyIncluded) pushMsg(latestPayload);
       return msgs;
     }
+    async function fetchOpenRouterChat(messages, textOnlyMessages, openRouterKey) {
+      const candidates = [
+        AMETHYST_BUILT_IN_MODEL.openRouterModel,
+        ...(AMETHYST_BUILT_IN_MODEL.openRouterFallbacks || [])
+      ];
 
-    async function fetchGeminiWithBackoff(payload, apiKey, maxRetries = 3) {
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${AMETHYST_BUILT_IN_MODEL.geminiModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      let delay = 1000;
+      for (const model of candidates) {
+        let delay = 900;
+        for (let attempt = 0; attempt <= 2; attempt++) {
+          try {
+            const payloadMessages = model === AMETHYST_BUILT_IN_MODEL.openRouterModel ? messages : textOnlyMessages;
+            const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${openRouterKey}`,
+                'HTTP-Referer': window.location.origin || 'https://pact-parallel.onrender.com',
+                'X-Title': 'PACT - PARALLEL'
+              },
+              body: JSON.stringify({
+                model,
+                messages: payloadMessages,
+                temperature: 0.3
+              })
+            });
 
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        try {
-          const response = await fetch(apiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
+            if (resp.ok) {
+              const data = await resp.json();
+              const out = data?.choices?.[0]?.message?.content?.trim();
+              if (out) return out;
+            }
 
-          if (response.ok) return await response.json();
-
-          if (response.status === 400 || response.status === 401 || response.status === 403) {
-            throw new Error(`Gemini auth/key error (${response.status})`);
+            // Retry transient throttling/server errors with exponential backoff
+            if ((resp.status === 429 || resp.status >= 500) && attempt < 2) {
+              await new Promise(res => setTimeout(res, delay));
+              delay *= 2;
+              continue;
+            }
+            // Move to next fallback model on 400/402/404 or persistent error
+            break;
+          } catch (_) {
+            if (attempt < 2) {
+              await new Promise(res => setTimeout(res, delay));
+              delay *= 2;
+              continue;
+            }
+            break;
           }
+        }
+      }
+      throw new Error('OpenRouter relay unavailable');
+    }
 
           if (attempt < maxRetries && (response.status === 429 || response.status >= 500)) {
             await new Promise(res => setTimeout(res, delay));
@@ -2159,12 +2198,13 @@
         if (!replyText) {
           const systemPrompt = buildAmethystSystemPrompt(latestPayload.text || '');
           const provider = detectBuiltInProvider();
-          const openAiMessages = buildOpenAiMessages(threadId, latestPayload, systemPrompt);
+          const openAiMessages = buildOpenAiMessages(threadId, latestPayload, systemPrompt, false);
+          const openRouterMessages = buildOpenAiMessages(threadId, latestPayload, systemPrompt, true);
 
           if (provider.type === 'groq') {
             try { replyText = await fetchGroqChat(openAiMessages, provider.key); } catch (_) {}
           } else if (provider.type === 'openrouter') {
-            try { replyText = await fetchOpenRouterChat(openAiMessages, provider.key); } catch (_) {}
+            try { replyText = await fetchOpenRouterChat(openRouterMessages, openAiMessages, provider.key); } catch (_) {}
           } else {
             try {
               const contents = buildAmethystHistoryContents(threadId, latestPayload);
